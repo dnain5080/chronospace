@@ -11,6 +11,7 @@ import math
 import re
 import sys
 import threading
+import time
 import traceback
 from collections import OrderedDict
 from functools import partial
@@ -21,7 +22,7 @@ from urllib.parse import parse_qs, urlparse
 import numpy as np
 from astropy.time import Time
 
-from pipeline import catalog, gaia, irsa, most, wavelength
+from pipeline import catalog, gaia, irsa, most, names, spectrum, spot, wavelength, wise
 from pipeline.facts import annotate
 from pipeline.cutout import PIXEL_ARCSEC, Cutout, align, flag_bits, north_up
 
@@ -31,7 +32,7 @@ LIVE = ROOT / "data/raw/live"         # catalogues made for visitors
 SIZES = (0.05, 0.1, 0.15, 0.25)     # degrees
 IRSA_SLOTS = threading.Semaphore(6)  # be polite: at most 6 downloads at once
 TRACK_SLOT = threading.Semaphore(1)   # finding movers keeps four processor cores busy
-_searches, _lock = OrderedDict(), threading.Lock()
+_searches, _targets, _answers, _lock = OrderedDict(), OrderedDict(), {}, threading.Lock()
 
 
 class BadRequest(Exception):
@@ -126,6 +127,92 @@ def find(q):
     return most.find(name, catalog.DETECTOR)
 
 
+def typed_name(q):
+    name = " ".join(q.get("name", [""])[0].split())
+    if not re.fullmatch(r"[\w .'’*+/()\[\]-]{1,60}", name):
+        raise BadRequest("Type the name of a star, galaxy or asteroid, such as Barnard’s Star, M51 or Juno.")
+    return name.replace("’", "'")
+
+
+def name(q):
+    """Where something is on the sky, from its name."""
+    return names.place(typed_name(q))
+
+
+def target(q):
+    """What to follow, and every image that shows it with its place in each. Remembered for a day."""
+    asked = typed_name(q).lower() if "name" in q else (number(q, "ra", 0, 360), number(q, "dec", -90, 90))
+    with _lock:
+        made, answer = _answers.get(asked, (0, None))
+        if answer and answer["key"] in _targets and time.time() - made < 86400:
+            return answer
+    if "name" in q:
+        p = names.place(typed_name(q))
+    else:
+        ra, dec = round(number(q, "ra", 0, 360), 5), round(number(q, "dec", -90, 90), 5)
+        p = dict(name=None, ra=ra, dec=dec, called=None, type=None, star=names.star_at(ra, dec, names.NOW))
+    if p.get("moving"):
+        p["name"], images = spectrum.moving_images(p["name"])
+        p["star"] = None
+    else:
+        images = spectrum.fixed_images(images_at(p["ra"], p["dec"]), p["ra"], p["dec"], p["star"])
+        p["moving"] = False
+    spectrum.number_visits(images)
+    for i in images:
+        i["step"] = spectrum.step_of(i["band"], i["um"])
+    key = p["name"] if p["moving"] else f"{p['ra']:.5f}_{p['dec']:+.5f}"
+    with _lock:
+        _targets[key] = (p, {(i["id"], i["band"]): i for i in images})
+        while len(_targets) > 20:
+            old = _targets.popitem(last=False)[0]
+            for a in [a for a, v in _answers.items() if v[1]["key"] == old]:
+                del _answers[a]
+    show = ("id", "band", "um", "mjd", "ra", "dec", "release", "visit", "step", "url", "sun_au", "earth_au", "phase")
+    answer = dict(p, key=key, images=[{k: i[k] for k in show if k in i} for i in images])
+    with _lock:
+        _answers[asked] = (time.time(), answer)
+    return answer
+
+
+def published(q):
+    """The same star's brightness in 2MASS and WISE. Asked separately, because it is the slowest part."""
+    with _lock:
+        found = _targets.get(q.get("key", [""])[0])
+    if not found:
+        raise BadRequest("Look the object up again; the server no longer remembers it.")
+    p = found[0]
+    return dict(published=[] if p["moving"] else spectrum.published(p["star"], p["ra"], p["dec"]))
+
+
+def flux(q):
+    """The target's brightness in one image from the list `target` gave."""
+    with _lock:
+        found = _targets.get(q.get("key", [""])[0])
+    image = found and found[1].get((q.get("id", [""])[0], int(number(q, "band", 1, 6))))
+    if not image:
+        raise BadRequest("Look the object up again; the server no longer remembers it.")
+    star = found[0]["star"]
+    centre = None if found[0]["moving"] else (round(found[0]["ra"], 4), round(found[0]["dec"], 4))
+    with IRSA_SLOTS:
+        return spectrum.flux(image, star and star["source"], centre)
+
+
+def before(q):
+    """The same patch in 2010, by WISE: float32 on a north-up grid, first row = north."""
+    ra, dec, size = place(q)
+    with IRSA_SLOTS:
+        image, meta = wise.picture(ra, dec, size, wise.band_for(int(number(q, "band", 1, 6))))
+    return meta, image[::-1].astype("<f4").tobytes()
+
+
+def check(q):
+    """What is known about something a visitor saw in two images."""
+    a, b = ({k: number(q, k + n, *r) for k, r in (("ra", (0, 360)), ("dec", (-90, 90)), ("mjd", (55000, 70000)))} for n in "12")
+    if abs(a["mjd"] - b["mjd"]) < 0.01:
+        raise BadRequest("Mark it in two images taken at different times.")
+    return spot.check(*sorted((a, b), key=lambda p: p["mjd"]))
+
+
 def visits(q):
     """Visits to a position with enough images to follow something moving."""
     ra, dec = number(q, "ra", 0, 360), number(q, "dec", -90, 90)
@@ -164,10 +251,11 @@ class Handler(SimpleHTTPRequestHandler):
             return super().do_GET()
         q = parse_qs(url.query)
         try:
-            if url.path == "/api/frame":
-                meta, body = frame(q)
+            if url.path in ("/api/frame", "/api/before"):
+                meta, body = (frame if url.path == "/api/frame" else before)(q)
                 return self.reply(200, body, "application/octet-stream", json.dumps(meta))
-            handler = {"/api/search": search, "/api/stars": stars, "/api/find": find, "/api/visits": visits, "/api/track": track}.get(url.path)
+            handler = {"/api/search": search, "/api/stars": stars, "/api/find": find, "/api/visits": visits, "/api/track": track, "/api/name": name, "/api/target": target, "/api/flux": flux, "/api/published": published,
+                       "/api/check": check}.get(url.path)
             if handler is None:
                 return self.reply_json(404, dict(error="unknown request"))
             self.reply_json(200, handler(q))
@@ -192,7 +280,7 @@ class Handler(SimpleHTTPRequestHandler):
         self.wfile.write(body)
 
     def log_message(self, fmt, *args):
-        if "/api/frame" not in str(args[0] if args else ""):
+        if not re.search("/api/(frame|flux)", str(args[0] if args else "")):
             super().log_message(fmt, *args)
 
 

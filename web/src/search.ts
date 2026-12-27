@@ -1,6 +1,7 @@
 import { $, escapeHtml, typing } from './dom'
+import { report, resultHtml, type Checked, type Mark } from './mark'
 import { centreFlux, draw, median, noise, stack, subtract } from './pixels'
-import { dateTime, shortDate, toPixel } from './sky'
+import { dateTime, shortDate, toPixel, toSky } from './sky'
 
 interface Listed { id: string; time_utc: string; mjd: number; um: number; collection: string; source_url: string }
 interface Found { ra: number; dec: number; size: number; band: number; pixels: number; arcsec_per_pixel: number; images: Listed[] }
@@ -8,7 +9,8 @@ interface Info { id: string; um: number; width_um: number; astrometry_ok: boolea
 interface Frame { listed: Listed; info: Info; data: Float32Array }
 interface Visit { frames: Frame[]; data: Float32Array; mjd: number; label: string }
 interface Stars { epoch: number; stars: number[][] }
-export interface Query { ra: number; dec: number; size: number; band: number }
+interface Before { pixels: number; um: number; time_utc: string; mjd: number; data: Float32Array; sigma: number }
+export interface Query { ra: number; dec: number; size: number; band: number; name?: string }
 
 const VISIT_GAP_DAYS = 20
 const PARALLEL = 5
@@ -35,7 +37,12 @@ export class SearchPage {
   private stars?: Stars
   private spectrum = new Map<string, { um: number; mjy: number; err: number }>()
   private abort = new AbortController()
-  private mode: 'images' | 'visits' | 'difference' = 'images'
+  private mode: 'images' | 'visits' | 'difference' | 'before' = 'images'
+  private old?: Before
+  private oldProblem = ''
+  private marking = false
+  private marks: Mark[] = []
+  private checked?: Checked
   private at = 0
   private timer = 0
   private sigma = 0.05
@@ -51,7 +58,23 @@ export class SearchPage {
     root.querySelectorAll<HTMLInputElement>('input[name=smode]').forEach((r) => (r.onchange = () => {
       this.mode = r.value as typeof this.mode
       this.stop(); this.at = 0; this.render()
+      if (this.mode === 'before') void this.before()
     }))
+    $('#s-mark', root).onclick = () => { this.marking = !this.marking; this.marks = []; this.checked = undefined; this.stop(); this.render() }
+    $('#s-overlay', root).onclick = (e) => this.mark(e)
+    $('#s-report', root).onclick = async () => {
+      const b = $('#s-report', root)
+      try { await navigator.clipboard.writeText(report(this.marks[0], this.marks[1], this.checked!, location.href)); b.textContent = 'Report copied' }
+      catch { b.textContent = 'Copying was blocked by the browser' }
+      setTimeout(() => (b.textContent = 'Copy a report'), 2500)
+    }
+    $('#s-embed', root).onclick = async () => {
+      const b = $('#s-embed', root), u = new URL(location.href)
+      u.searchParams.set('embed', '1')
+      try { await navigator.clipboard.writeText(`<iframe src="${u.href.replace(/&/g, '&amp;')}" width="100%" height="900" title="SPHEREx images in Wanderer"></iframe>`); b.textContent = 'Embed code copied' }
+      catch { b.textContent = 'Copying was blocked by the browser' }
+      setTimeout(() => (b.textContent = 'Copy embed code'), 2500)
+    }
     for (const id of ['#s-contrast', '#s-gaia', '#s-cross', '#s-from', '#s-to']) $<HTMLInputElement>(id, root).oninput = () => this.render()
     $('#s-all', root).onclick = () => void this.otherBands()
     $('#s-copy', root).onclick = async () => {
@@ -79,6 +102,9 @@ export class SearchPage {
     const { signal } = (this.abort = new AbortController())
     const samePlace = this.found && this.found.ra === q.ra && this.found.dec === q.dec && this.found.size === q.size
     if (!samePlace) { this.spectrum.clear(); this.stars = undefined }
+    Object.assign(this, { old: undefined, oldProblem: '', marking: false, marks: [], checked: undefined })
+    $<HTMLAnchorElement>('#s-measure', this.root).href = `#spectrum/${encodeURIComponent(q.name || `${q.ra},${q.dec}`)}`
+    $('#s-name', this.root).textContent = q.name ?? ''
     Object.assign(this, { found: undefined, frames: [], visits: [], at: 0, busy: true })
     this.root.dataset.state = 'loading'
     this.say('Asking NASA’s archive which images cover this patch')
@@ -99,6 +125,7 @@ export class SearchPage {
       if (!this.frames.length) throw new Problem('NASA’s archive listed images but none could be downloaded. Try again in a minute.')
       this.say(`${this.frames.length} images from ${shortDate(this.frames[0].info.time_utc)} to ${shortDate(this.frames.at(-1)!.info.time_utc)}.${failed ? ` ${failed} could not be downloaded.` : ''}`)
       this.collect()
+      if (this.mode === 'before') void this.before()
     } catch (e) {
       if (signal.aborted) return
       this.busy = false
@@ -148,6 +175,58 @@ export class SearchPage {
     if (!signal.aborted) { this.busy = false; this.render() }
   }
 
+  /** WISE's picture of the same patch, fetched only when asked for. */
+  private async before() {
+    const found = this.found
+    if (!found || this.old) return
+    this.oldProblem = ''
+    this.render()
+    const { signal } = this.abort
+    try {
+      const r = await api(`before?ra=${found.ra}&dec=${found.dec}&size=${found.size}&band=${found.band}`, signal)
+      const info = JSON.parse(r.headers.get('x-frame-info')!) as Omit<Before, 'data' | 'sigma'>, data = new Float32Array(await r.arrayBuffer())
+      if (signal.aborted) return
+      this.old = { ...info, data, sigma: noise(data) || 1 }
+    } catch (e) { if (!signal.aborted) this.oldProblem = e instanceof Problem ? e.message : 'The 2010 picture could not be loaded.' }
+    this.render()
+  }
+
+  /** The date of the picture on show, and what to call it in a report. */
+  private showing(): { mjd: number; from: string } | null {
+    const v = this.visits
+    if (this.mode === 'images') { const f = this.frames[this.at]; return f ? { mjd: f.info.mjd, from: `SPHEREx image ${f.listed.id}` } : null }
+    if (this.mode === 'visits') return v[this.at] ? { mjd: v[this.at].mjd, from: `SPHEREx, ${v[this.at].label}` } : null
+    if (this.mode === 'before') return this.at === 0 ? this.old ? { mjd: this.old.mjd, from: 'WISE map, 2010' } : null : v.length ? { mjd: v.at(-1)!.mjd, from: `SPHEREx, ${v.at(-1)!.label}` } : null
+    return null
+  }
+  private mark(e: MouseEvent) {
+    const now = this.showing()
+    if (!this.marking || !this.found || this.marks.length === 2 || this.mode === 'difference') return
+    if (!now) { $('#s-mark-note', this.root).textContent = 'Wait for the picture to load, then click it.'; return }
+    if (this.marks[0] && Math.abs(this.marks[0].mjd - now.mjd) < 0.01) { $('#s-mark-note', this.root).textContent = 'That is the same image. Step to another one, then mark it there.'; return }
+    const c = $('#s-overlay', this.root).getBoundingClientRect(), n = this.found.pixels
+    const at = toSky(((e.clientX - c.left) / c.width) * n - 0.5, ((e.clientY - c.top) / c.height) * n - 0.5, this.found.ra, this.found.dec, n, this.found.arcsec_per_pixel)
+    this.marks.push({ ...at, ...now })
+    this.render()
+    if (this.marks.length === 2) void this.check()
+  }
+  private async check() {
+    const [a, b] = this.marks, { signal } = this.abort
+    try {
+      const c = (await (await api(`check?ra1=${a.ra}&dec1=${a.dec}&mjd1=${a.mjd}&ra2=${b.ra}&dec2=${b.dec}&mjd2=${b.mjd}`, signal)).json()) as Checked
+      if (this.marks[1] === b) this.checked = c
+    } catch (e) { if (!signal.aborted) { this.marks.pop(); this.render(); $('#s-mark-note', this.root).textContent = e instanceof Problem ? e.message : 'The check failed. Mark the second place again.'; return } }
+    this.render()
+  }
+  private markPanel() {
+    $('#s-mark', this.root).textContent = this.marking ? 'Stop marking' : 'Mark something that moved'
+    $('#s-overlay', this.root).classList.toggle('marking', this.marking && this.marks.length < 2 && this.mode !== 'difference')
+    $('#s-mark-note', this.root).textContent = !this.marking ? '' : this.mode === 'difference' ? 'Marks need one date. Switch to another view first.'
+      : ['Click it in this image.', 'Now step to another date and click it again.', this.checked ? '' : 'Checking star catalogues and JPL’s list of asteroids. This takes up to a minute.'][this.marks.length]
+    $('#s-mark-result', this.root).innerHTML = this.checked ? resultHtml(this.checked) : ''
+    $('#s-report', this.root).hidden = !this.checked
+  }
+
   private say(text: string) { $('#s-status', this.root).textContent = text }
 
   /** Group images into visits: SPHEREx returns to a patch about every six months. */
@@ -171,7 +250,7 @@ export class SearchPage {
     this.render()
   }
 
-  private get length() { return this.mode === 'images' ? this.frames.length : this.mode === 'visits' ? this.visits.length : 1 }
+  private get length() { return this.mode === 'images' ? this.frames.length : this.mode === 'visits' ? this.visits.length : this.mode === 'before' ? 2 : 1 }
   private step(n: number) { if (this.length) { this.at = (this.at + n + this.length) % this.length; this.render() } }
   private play() {
     if (this.length < 2) return
@@ -184,13 +263,14 @@ export class SearchPage {
     if (!this.found || !this.active) return
     const { pixels, arcsec_per_pixel: scale } = this.found
     this.root.dataset.mode = this.mode
+    this.markPanel()
     this.at = Math.min(this.at, Math.max(0, this.length - 1))
     const when = $<HTMLInputElement>('#s-when', this.root)
     when.max = String(Math.max(0, this.length - 1))
     when.value = String(this.at)
     $('#s-play', this.root).textContent = this.timer ? 'Pause' : 'Play'
     const high = 2 ** Number($<HTMLInputElement>('#s-contrast', this.root).value)
-    let image: Float32Array | undefined, sigma = this.sigma, mjd = 0, caption = '', facts: [string, string][] = [], source = ''
+    let side = pixels, image: Float32Array | undefined, sigma = this.sigma, mjd = 0, caption = '', facts: [string, string][] = [], source = ''
     if (this.mode === 'images') {
       const f = this.frames[this.at]
       if (f) {
@@ -211,6 +291,13 @@ export class SearchPage {
         facts = [['Visit', `${this.at + 1} of ${this.visits.length}`], ['Images added', String(v.frames.length)],
           ['Wavelengths', `${Math.min(...v.frames.map((f) => f.info.um)).toFixed(2)} to ${Math.max(...v.frames.map((f) => f.info.um)).toFixed(2)} µm`]]
       }
+    } else if (this.mode === 'before') {
+      const v = this.visits.at(-1), o = this.old
+      if (this.at === 0) {
+        caption = o ? `WISE, ${shortDate(o.time_utc)}, ${o.um} µm` : this.oldProblem || 'Asking NASA’s archive for the 2010 picture'
+        if (o) { image = o.data; sigma = o.sigma; side = o.pixels; mjd = o.mjd }
+      } else if (v) { image = v.data; mjd = v.mjd; sigma /= Math.sqrt(v.frames.length); caption = `SPHEREx, ${v.label}` }
+      if (o && v) facts = [['Then', `WISE, ${shortDate(o.time_utc)}`], ['Now', `SPHEREx, ${shortDate(v.frames[0].info.time_utc)}`], ['Years between', ((v.mjd - o.mjd) / 365.25).toFixed(1)]]
     } else {
       const a = this.visits[Number($<HTMLSelectElement>('#s-from', this.root).value)], b = this.visits[Number($<HTMLSelectElement>('#s-to', this.root).value)]
       if (a && b && a !== b) {
@@ -222,7 +309,7 @@ export class SearchPage {
     const canvas = $<HTMLCanvasElement>('#s-sky', this.root)
     if (image) {
       if (this.mode === 'difference') draw(canvas, image, pixels, -high * sigma, high * sigma, 3 * sigma)
-      else draw(canvas, image, pixels, -2 * sigma, high * sigma, 2 * sigma)
+      else draw(canvas, image, side, -2 * sigma, high * sigma, 2 * sigma)
     } else canvas.getContext('2d')!.clearRect(0, 0, canvas.width, canvas.height)
     $('#s-caption', this.root).textContent = caption
     const over = this.frames.filter((f) => f.info.too_bright).length
@@ -253,6 +340,19 @@ export class SearchPage {
         ctx.stroke()
       }
     }
+    this.marks.forEach((m, i) => {
+      const p = toPixel(m.ra, m.dec, this.found!.ra, this.found!.dec, pixels, scale), x = (p.x + 0.5) * k, y = (p.y + 0.5) * k, a = 7 * ratio, b = 17 * ratio
+      ctx.save()
+      ctx.strokeStyle = ctx.fillStyle = '#f2a541'
+      ctx.lineWidth = 2 * ratio
+      ctx.shadowColor = '#000'; ctx.shadowBlur = 3 * ratio
+      ctx.beginPath()
+      ctx.moveTo(x + a, y); ctx.lineTo(x + b, y); ctx.moveTo(x, y - a); ctx.lineTo(x, y - b)
+      ctx.stroke()
+      ctx.font = `${13 * ratio}px "Spline Sans Mono", monospace`
+      ctx.fillText(String(i + 1), x + a, y - a)
+      ctx.restore()
+    })
     if ($<HTMLInputElement>('#s-cross', this.root).checked) {
       const m = (size * ratio) / 2, a = 10 * ratio, b = 24 * ratio
       ctx.beginPath()
@@ -285,7 +385,7 @@ export class SearchPage {
   }
 }
 
-function niceStep(raw: number) {
+export function niceStep(raw: number) {
   const p = 10 ** Math.floor(Math.log10(raw)), f = raw / p
   return (f > 5 ? 10 : f > 2 ? 5 : f > 1 ? 2 : 1) * p
 }

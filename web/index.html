@@ -14,6 +14,7 @@
   <nav aria-label="Main">
     <a href="#search" data-page="search">Search<span class="rest">&nbsp;the sky</span></a>
     <a href="#track" data-page="track">Track<span class="rest">&nbsp;what moves</span></a>
+    <a href="#spectrum" data-page="spectrum">Measure<span class="rest">&nbsp;a spectrum</span></a>
     <a href="#explore" data-page="explore">Explore<span class="rest">&nbsp;the universe</span></a>
     <a href="#follow" data-page="follow">Follow<span class="rest">&nbsp;an object</span></a>
     <a href="#how" data-page="how">How it works</a>
@@ -31,8 +32,7 @@
     <div class="own">
       <h2>Or look at your own patch of sky</h2>
       <form class="coords" novalidate>
-        <label>Right ascension <input name="ra" autocomplete="off" spellcheck="false" placeholder="08h55m10.8s"></label>
-        <label>Declination <input name="dec" autocomplete="off" spellcheck="false" placeholder="-7d14m42.5s"></label>
+        <label class="where">Name, or position (RA and Dec) <input name="where" autocomplete="off" spellcheck="false" placeholder="Barnard’s Star, or 133.795 -7.245"></label>
         <label>Width <select name="size" class="sizes"></select></label>
         <label>Wavelength <select name="band" class="bands"></select></label>
         <button type="submit">Show images</button>
@@ -46,17 +46,17 @@
 <section id="search" hidden aria-labelledby="search-title" data-state="empty" data-mode="images">
   <div class="intro">
     <h1 id="search-title">Search the sky</h1>
-    <p>Enter a position to play every SPHEREx image of that patch in order. Things that move or change will stand out from the fixed stars.</p>
+    <p>Type a name or a position to play every SPHEREx image of that patch in order. Things that move or change will stand out from the fixed stars.</p>
   </div>
   <form class="coords" novalidate>
-    <label>Right ascension <input name="ra" autocomplete="off" spellcheck="false" placeholder="08h55m10.8s"></label>
-    <label>Declination <input name="dec" autocomplete="off" spellcheck="false" placeholder="-7d14m42.5s"></label>
+    <label class="where">Name, or position (RA and Dec) <input name="where" autocomplete="off" spellcheck="false" placeholder="Barnard’s Star, or 133.795 -7.245"></label>
     <label>Width <select name="size" class="sizes"></select></label>
     <label>Wavelength <select name="band" class="bands"></select></label>
     <button type="submit">Show images</button>
     <p class="error" role="alert"></p>
   </form>
   <div class="targets"><span>NASA’s test targets</span><ul class="examples"></ul></div>
+  <h2 id="s-name"></h2>
   <p id="s-status" class="status" role="status"></p>
   <div class="bench">
     <div class="viewer">
@@ -75,11 +75,13 @@
       </div>
     </div>
     <div class="side">
-      <fieldset class="modes"><legend>Show</legend>
+      <fieldset class="modes four"><legend>Show</legend>
         <label><input type="radio" name="smode" value="images" checked><span>Every image</span></label>
         <label><input type="radio" name="smode" value="visits"><span>Added up</span></label>
         <label><input type="radio" name="smode" value="difference"><span>Difference</span></label>
+        <label><input type="radio" name="smode" value="before"><span>Since 2010</span></label>
       </fieldset>
+      <p class="hint only-before">NASA’s WISE telescope photographed the same sky in 2010. Press Play to blink between then and now. Nearby stars will have moved. WISE pictures are sharper, and saw a wider range of wavelengths.</p>
       <p class="hint only-visits">SPHEREx returns to a patch about every six months. Adding the images from one visit makes faint things clearer, but mixes wavelengths.</p>
       <div class="only-difference pair">
         <label>From visit <select id="s-from"></select></label>
@@ -94,12 +96,20 @@
         <p id="s-gaia-note" class="hint"></p>
       </div>
       <dl id="s-facts" class="facts"></dl>
+      <div class="marker">
+        <button id="s-mark" type="button">Mark something that moved</button>
+        <p id="s-mark-note" class="hint" role="status"></p>
+        <div id="s-mark-result" role="status"></div>
+        <button id="s-report" type="button" hidden>Copy a report</button>
+      </div>
       <p class="links"><a id="s-source" hidden target="_blank" rel="noopener">Original NASA file (large)</a>
-        <button id="s-copy" class="plain" type="button">Copy link to this patch</button></p>
+        <button id="s-copy" class="plain" type="button">Copy link to this patch</button>
+        <button id="s-embed" class="plain" type="button">Copy embed code</button></p>
       <h2>Spectrum at the centre</h2>
       <div id="s-spectrum"></div>
-      <p class="hint">Light within 12 arcseconds of the centre, in millijansky. A quick look, not calibrated photometry: light outside that circle is not counted, and a moving star can drift out of it.</p>
+      <p class="hint">Light within 12 arcseconds of the centre, in millijansky. This is a quick look: a moving star can drift out of the circle.</p>
       <button id="s-all" type="button">Add the other wavelength bands</button>
+      <p><a id="s-measure" href="#spectrum">Measure this properly, following its motion</a></p>
     </div>
   </div>
 </section>
@@ -150,6 +160,44 @@
   <div class="strip">
     <h2 id="t-strip-title"></h2>
     <ol id="t-strip"></ol>
+  </div>
+</section>
+
+<section id="spectrum" hidden aria-labelledby="spectrum-title" data-state="empty">
+  <div class="intro">
+    <h1 id="spectrum-title">Measure a spectrum</h1>
+    <p>Type an object’s name to see how bright it is in each colour of infrared. We follow it from image to image, so fast stars and asteroids are measured where they really were.</p>
+  </div>
+  <form id="m-form" novalidate>
+    <label for="m-query">Star, brown dwarf or asteroid by name, or a position</label>
+    <input id="m-query" autocomplete="off" spellcheck="false" placeholder="WISE 0855">
+    <button type="submit">Measure</button>
+  </form>
+  <div class="targets"><span>Try</span><ul class="examples"><li><a href="#spectrum/Epsilon%20Indi%20B">Epsilon Indi B, a pair of brown dwarfs</a></li><li><a href="#spectrum/WISE%200855">WISE 0855, the coldest known</a></li><li><a href="#spectrum/Themis">Themis, an asteroid</a></li></ul></div>
+  <p id="m-status" class="status" role="status"></p>
+  <div class="bench">
+    <div class="viewer">
+      <h2 id="m-title"></h2>
+      <p id="m-about" class="quiet"></p>
+      <div id="m-chart" tabindex="0" role="group" aria-label="Spectrum. Use the left and right arrow keys to step through the points."></div>
+      <ul id="m-legend"></ul>
+      <div class="tools"><button id="m-more" type="button" hidden></button><button id="m-all" type="button" hidden></button><button id="m-stop" type="button" hidden>Stop</button></div>
+    </div>
+    <div class="side">
+      <div class="options">
+        <label>Dates <select id="m-visit"></select></label>
+        <p id="m-visit-hint" class="hint"></p>
+        <label class="check"><input id="m-average" type="checkbox" checked> Draw the average</label>
+        <label class="check"><input id="m-doubtful" type="checkbox"> Show doubtful points</label>
+        <label class="check"><input id="m-log" type="checkbox"> Stretch faint values (log scale)</label>
+      </div>
+      <button id="m-csv" type="button">Download all measurements (CSV)</button>
+      <h2>The point you picked</h2>
+      <div id="m-point"></div>
+      <h2>Does it agree with other telescopes?</h2>
+      <div id="m-check"></div>
+      <p class="hint">Good for exploring and for picking targets. Before publishing, confirm with NASA’s <a href="https://irsa.ipac.caltech.edu/applications/spherex" target="_blank" rel="noopener">SPHEREx Data Explorer</a>. <a href="#how">How we measure</a></p>
+    </div>
   </div>
 </section>
 
@@ -257,6 +305,10 @@
     <p>On the <a href="#track">tracking page</a>, a point gets an M number only if it lines up at a steady speed in at least five images. It keeps that number in every image. Where it can’t be measured, the page says why and does not guess.</p>
     <p>Galaxies get G numbers and stars get S numbers, brightest first. We add all the images together to find them, then look for each one at the same place in every image. Whether a point is a star or a galaxy comes from the Gaia and NED catalogues. When they don’t settle it, the page says so.</p>
     <p>Uranus and Neptune creep along so slowly that one visit is not enough. We follow them over several days and compare with images from another season.</p>
+    <h2>How a spectrum is measured</h2>
+    <p>SPHEREx records one narrow colour at a time, so a spectrum needs about a hundred images taken over weeks or months. A nearby star or an asteroid moves in between. NASA’s own spectrum tool <a href="https://irsa.ipac.caltech.edu/onlinehelp/spherex/spherex/sp.html" target="_blank" rel="noopener">measures the position you type</a> and does not follow the object. <a href="#spectrum">Our spectrum page</a> does, using motions from Gaia, WISE or JPL’s orbits.</p>
+    <p>In each image we fit a small round blur to the object and to its catalogued neighbours at the same time. We tested this on 1,175 measurements of ordinary stars in five patches of sky. In every patch the typical result came within about 3% of the brightness published by 2MASS and WISE, and 82% of single measurements came within 10%. Repeated looks at the same bright star agree to about 6%, so no error bar is smaller than that. The shape of the blur was chosen on those same patches, so the score is a little flattering. The test covered two of the six wavelength bands. In the others, the brown dwarf pair Epsilon Indi B gives a rough check.</p>
+    <p>A point is called doubtful when a neighbour adds much of the light, a star sits right behind the object, the detector was near its limit, or the light does not look like a single point.</p>
     <h2>Where the facts come from</h2>
     <p>The facts on each card come from public catalogues: JPL for asteroids, comets and planets, Gaia for stars, NED for galaxies, and NASA photo captions for a few famous distances. Photos come from the <a href="https://images.nasa.gov/" target="_blank" rel="noopener">NASA Image and Video Library</a>. If a catalogue has no value, the card leaves it out. Distances to far galaxies are worked out from how much their light has been stretched.</p>
     <p>Names come last. A moving object is named only if both its position and its motion agree with JPL’s list. Anything else is called an unverified candidate.</p>
@@ -272,6 +324,7 @@
     <ul>
       <li>Everything we named was already known. We have not discovered anything, and leftover detections are unverified candidates, most likely noise or cosmic rays.</li>
       <li>We chose patches of sky knowing the object would cross them. The method finds bright, known objects. It is not a survey.</li>
+      <li>Asteroid spectra are barely tested. We measured a few images each of Juno and Themis, and have not checked a full spectrum. Juno is too bright for the detector at some wavelengths.</li>
       <li>The cut that rejects cosmic rays was tuned on the comet patch and the empty patch, so their scores are a little flattering. The asteroid patches were not used for tuning.</li>
       <li>Ceres and Vesta are so bright that they saturate the detector in some images.</li>
       <li>Wavelengths come from the lookup table inside each file, which IRSA recommends for display and not for precise spectroscopy.</li>
@@ -282,7 +335,7 @@
     </ul>
     <h2>Data and credits</h2>
     <p>This publication makes use of data products from the Spectro-Photometer for the History of the Universe, Epoch of Reionization and Ices Explorer (SPHEREx), which is a joint project of the Jet Propulsion Laboratory and the California Institute of Technology, and is funded by the National Aeronautics and Space Administration.</p>
-    <p>Images come from the <a href="https://irsa.ipac.caltech.edu/Missions/spherex.html" target="_blank" rel="noopener">NASA/IPAC Infrared Science Archive</a>. Positions and orbits come from <a href="https://ssd.jpl.nasa.gov/horizons/" target="_blank" rel="noopener">JPL Horizons</a>. Galaxy data come from the <a href="https://ned.ipac.caltech.edu/" target="_blank" rel="noopener">NASA/IPAC Extragalactic Database (NED)</a>, which is funded by NASA and operated by the California Institute of Technology. Star data come from the European Space Agency’s <a href="https://www.cosmos.esa.int/gaia" target="_blank" rel="noopener">Gaia mission</a>, third data release.</p>
+    <p>Images come from the <a href="https://irsa.ipac.caltech.edu/Missions/spherex.html" target="_blank" rel="noopener">NASA/IPAC Infrared Science Archive</a>. Positions and orbits come from <a href="https://ssd.jpl.nasa.gov/horizons/" target="_blank" rel="noopener">JPL Horizons</a>. Galaxy data come from the <a href="https://ned.ipac.caltech.edu/" target="_blank" rel="noopener">NASA/IPAC Extragalactic Database (NED)</a>, which is funded by NASA and operated by the California Institute of Technology. Star data come from the European Space Agency’s <a href="https://www.cosmos.esa.int/gaia" target="_blank" rel="noopener">Gaia mission</a>, third data release. The 2010 pictures come from the Wide-field Infrared Survey Explorer (WISE), a joint project of the University of California, Los Angeles, and the Jet Propulsion Laboratory/California Institute of Technology, funded by NASA. We also use the CatWISE2020 and 2MASS catalogues from IRSA, and look up names with NASA’s MAST archive.</p>
     <p>Wanderer is a student project built around the NASA Space Apps challenge “Planet X and SPHEREx”. It is not endorsed by NASA.</p>
   </article>
 </section>

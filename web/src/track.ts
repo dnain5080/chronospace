@@ -87,6 +87,20 @@ export class TrackPage {
   close() { this.active = false; this.stop(); if (this.root.dataset.state === 'loading') { this.abort.abort(); this.opened = '' } }
 
   /** `where` is a saved patch, or "ra,dec,time" for a visit worked out by the server. */
+  private spectrumLink(o: Mover | Fixed) {
+    const name = o.kind === 'moving' ? (o as Mover).name?.replace(/^\d+ /, '') : null
+    if (o.kind === 'moving') return name && !name.startsWith('3I') ? `<p class="links"><a href="#spectrum/${encodeURIComponent(name)}">Measure its spectrum</a></p>` : ''
+    const at = o.track.find(isSeen)
+    return at ? `<p class="links"><a href="#spectrum/${at.ra},${at.dec}">Measure its spectrum</a></p>` : ''
+  }
+
+  /** Look an asteroid up by name, from a link elsewhere on the site. */
+  search(name: string) {
+    this.active = true
+    $<HTMLInputElement>('#t-query', this.root).value = name
+    void this.lookUp(name)
+  }
+
   async open(where = 'comet') {
     this.active = true
     if (where === this.opened) return
@@ -170,7 +184,7 @@ export class TrackPage {
         if (m.jpl_speed !== undefined) measured.push(['NASA’s own figure', `${m.jpl_speed.toFixed(1)} arcsec an hour`])
       } else measured.push(['Right ascension', `${(o as Fixed).ra.toFixed(4)}°`], ['Declination', `${(o as Fixed).dec.toFixed(4)}°`])
       card.className = `card ${o.kind}`
-      card.innerHTML = cardHtml(o.id, facts, measured, facts.photo ? this.photos[facts.title] : null)
+      card.innerHTML = cardHtml(o.id, facts, measured, facts.photo ? this.photos[facts.title] : null) + this.spectrumLink(o)
       if (fromList && card.getBoundingClientRect().top < 0) card.scrollIntoView({ block: 'start' })
     }
     this.render()

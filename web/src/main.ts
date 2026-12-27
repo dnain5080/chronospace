@@ -5,9 +5,10 @@ import './style.css'
 import { $, escapeHtml, getJson } from './dom'
 import { ExplorePage } from './explore'
 import { FollowPage } from './follow'
-import { SearchPage, type Query } from './search'
-import { parseDec, parseRa } from './sky'
+import { api, Problem, SearchPage, type Query } from './search'
+import { parseDec, parsePlace, parseRa } from './sky'
 import { SolarView } from './solar'
+import { SpectrumPage } from './spectrum'
 import { TrackPage } from './track'
 import type { Body, Index, ObjectData } from './types'
 
@@ -24,7 +25,7 @@ const EXAMPLES: [string, number, number, number][] = [
 const BANDS = ['0.7 to 1.1 µm', '1.1 to 1.7 µm', '1.6 to 2.4 µm', '2.4 to 3.9 µm', '3.8 to 4.4 µm', '4.4 to 5.0 µm']
 const SIZES: [number, string][] = [[0.05, '3 arcmin'], [0.1, '6 arcmin'], [0.15, '9 arcmin'], [0.25, '15 arcmin']]
 
-const pages = { home: $('#home'), search: $('#search'), track: $('#track'), explore: $('#explore'), follow: $('#follow'), how: $('#how') }
+const pages = { home: $('#home'), search: $('#search'), track: $('#track'), spectrum: $('#spectrum'), explore: $('#explore'), follow: $('#follow'), how: $('#how') }
 type Page = keyof typeof pages
 
 function theme(set?: string) {
@@ -44,26 +45,38 @@ function setupForms() {
     const get = (n: string) => form.elements.namedItem(n) as HTMLInputElement
     get('size').value = '0.1'
     get('band').value = '2'
-    form.onsubmit = (e) => {
+    form.onsubmit = async (e) => {
       e.preventDefault()
-      const ra = parseRa(get('ra').value), dec = parseDec(get('dec').value), error = $('.error', form)
-      get('ra').setAttribute('aria-invalid', String(ra === null))
-      get('dec').setAttribute('aria-invalid', String(dec === null))
-      if (ra === null) { error.textContent = 'Right ascension should look like 133.795 or 08h55m10.8s.'; get('ra').focus(); return }
-      if (dec === null) { error.textContent = 'Declination should look like -7.245 or -7d14m42s.'; get('dec').focus(); return }
+      const text = get('where').value.trim(), error = $('.error', form), button = $<HTMLButtonElement>('button', form)
+      const rest = { size: Number(get('size').value), band: Number(get('band').value) }
       error.textContent = ''
-      navigate(searchUrl({ ra: round(ra), dec: round(dec), size: Number(get('size').value), band: Number(get('band').value) }))
+      get('where').setAttribute('aria-invalid', String(!text))
+      if (!text) { error.textContent = 'Type a name such as Barnard’s Star, or a position such as 133.795 -7.245.'; get('where').focus(); return }
+      const at = parsePlace(text)
+      if (at) { navigate(searchUrl({ ra: round(at.ra), dec: round(at.dec), ...rest })); return }
+      button.disabled = true
+      error.textContent = `Looking up ${text}`
+      try {
+        const p = (await (await api(`name?name=${encodeURIComponent(text)}`, new AbortController().signal)).json()) as { name: string; ra?: number; dec?: number; moving?: boolean }
+        const n = escapeHtml(p.name), u = encodeURIComponent(p.name.replace(/^\d+ /, ''))
+        if (p.moving) error.innerHTML = `${n} moves across the sky, so it has no fixed position. <a href="#track/find/${u}">See its pictures</a> or <a href="#spectrum/${u}">measure its spectrum</a>.`
+        else { error.textContent = ''; navigate(searchUrl({ ra: p.ra!, dec: p.dec!, ...rest, name: p.name })) }
+      } catch (x) {
+        get('where').setAttribute('aria-invalid', 'true')
+        error.textContent = x instanceof Problem ? x.message : 'The name could not be looked up. Try again.'
+      }
+      button.disabled = false
     }
   }
   for (const list of document.querySelectorAll('#search .examples'))
-    list.innerHTML = EXAMPLES.map(([name, ra, dec, band]) => `<li><a href="${searchUrl({ ra, dec, size: 0.1, band })}">${escapeHtml(name)}</a></li>`).join('')
+    list.innerHTML = EXAMPLES.map(([name, ra, dec, band]) => `<li><a href="${searchUrl({ ra, dec, size: 0.1, band, name })}">${escapeHtml(name)}</a></li>`).join('')
 }
 const round = (v: number) => Math.round(v * 1e5) / 1e5
-const searchUrl = (q: Query) => `?ra=${q.ra}&dec=${q.dec}&size=${q.size}&band=${q.band}`
+const searchUrl = (q: Query) => `?ra=${q.ra}&dec=${q.dec}&size=${q.size}&band=${q.band}${q.name ? `&name=${encodeURIComponent(q.name)}` : ''}`
 
 function navigate(url: string) { history.pushState(null, '', url); route() }
 
-let search: SearchPage | undefined, track: TrackPage | undefined, explore: ExplorePage | undefined, follow: FollowPage | undefined, solar: SolarView | undefined, catalog: Index | undefined
+let search: SearchPage | undefined, track: TrackPage | undefined, measure: SpectrumPage | undefined, explore: ExplorePage | undefined, follow: FollowPage | undefined, solar: SolarView | undefined, catalog: Index | undefined
 
 function show(page: Page) {
   for (const [name, el] of Object.entries(pages)) el.hidden = name !== page
@@ -75,8 +88,9 @@ function show(page: Page) {
   if (page !== 'follow') follow?.close()
   if (page !== 'search') search?.close()
   if (page !== 'track') track?.close()
+  if (page !== 'spectrum') measure?.close()
   if (page !== 'explore') explore?.close()
-  document.title = { home: 'Wanderer', search: 'Search the sky, Wanderer', track: 'Track what moves, Wanderer', explore: 'Explore the universe, Wanderer', follow: 'Follow an object, Wanderer', how: 'How it works, Wanderer' }[page]
+  document.title = { home: 'Wanderer', search: 'Search the sky, Wanderer', track: 'Track what moves, Wanderer', spectrum: 'Measure a spectrum, Wanderer', explore: 'Explore the universe, Wanderer', follow: 'Follow an object, Wanderer', how: 'How it works, Wanderer' }[page]
 }
 
 function route() {
@@ -90,7 +104,12 @@ function route() {
   } else if (hash[0] === 'track') {
     show('track')
     track ??= new TrackPage(pages.track, (h) => navigate(`./${h}`))
-    void track.open(hash[1])
+    if (hash[1] === 'find') track.search(decodeURIComponent(hash[2] ?? ''))
+    else void track.open(hash[1])
+  } else if (hash[0] === 'spectrum') {
+    show('spectrum')
+    measure ??= new SpectrumPage(pages.spectrum, (h) => navigate(`./${h}`))
+    void measure.open(decodeURIComponent(hash[1] ?? ''))
   } else if (hash[0] === 'explore') {
     show('explore')
     explore ??= new ExplorePage(pages.explore)
@@ -102,15 +121,16 @@ function route() {
     const ra = parseRa(params.get('ra') ?? ''), dec = parseDec(params.get('dec') ?? '')
     const size = Number(params.get('size') ?? 0.1), band = Number(params.get('band') ?? 2)
     const form = $<HTMLFormElement>('form.coords', pages.search), set = (n: string, v: string) => ((form.elements.namedItem(n) as HTMLInputElement).value = v)
-    if (!params.has('ra')) { pages.search.dataset.state = 'empty'; $('#s-status').textContent = 'Type a position, or pick one of NASA’s test targets.'; return }
-    set('ra', params.get('ra') ?? ''); set('dec', params.get('dec') ?? '')
+    if (!params.has('ra')) { pages.search.dataset.state = 'empty'; $('#s-status').textContent = 'Type a name or position, or pick one of NASA’s test targets.'; return }
+    const name = params.get('name')?.slice(0, 60) || undefined
+    set('where', name ?? `${params.get('ra')} ${params.get('dec') ?? ''}`)
     if (ra === null || dec === null || !SIZES.some(([s]) => s === size) || !(band >= 1 && band <= 6 && Number.isInteger(band))) {
       pages.search.dataset.state = 'empty'
       $('#s-status').textContent = 'The link has a position, size or band that this page cannot read. Enter the position again.'
       return
     }
     set('size', String(size)); set('band', String(band))
-    void search.open({ ra: round(ra), dec: round(dec), size, band })
+    void search.open({ ra: round(ra), dec: round(dec), size, band, name })
   } else {
     show('home')
     if (solar) { solar.mount($('#opening-space'), true); solar.overview() }
