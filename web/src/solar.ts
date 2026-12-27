@@ -142,7 +142,7 @@ export class SolarView {
     const reach = Math.max(centre.length(), centre.distanceTo(earth), centre.distanceTo(obj), 0.8)
     const side = new THREE.Vector3().subVectors(obj, earth).cross(new THREE.Vector3(0, 1, 0)).normalize()
     const to = side.multiplyScalar(1.7).add(new THREE.Vector3(0, 1.9, 0)).normalize()
-      .multiplyScalar(reach * (this.camera.aspect < 1 ? 4.4 : 3.5)).add(centre)
+      .multiplyScalar(reach * 3.5 * Math.max(1, 1.35 / this.camera.aspect)).add(centre)
     this.glide(to, centre, ms)
   }
 
@@ -206,7 +206,7 @@ export class SolarView {
       d.mesh.scale.setScalar(d.mesh.position.distanceTo(this.camera.position) * d.size)
       v.copy(d.mesh.position).project(this.camera)
       const x = (v.x + 1) / 2 * w, y = (1 - v.y) / 2 * h
-      const clear = v.z < 1 && x > 0 && x < w - 40 && y > 10 && y < h - 10 && !taken.some(([a, b]) => Math.abs(a - x) < 62 && Math.abs(b - y) < 18)
+      const clear = v.z < 1 && x > 0 && x < w && y > 10 && y < h - 10 && !taken.some(([a, b]) => Math.abs(a - x) < 62 && Math.abs(b - y) < 18)
       d.label.style.opacity = clear ? '1' : '0'
       if (!clear) continue
       taken.push([x, y])
