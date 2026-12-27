@@ -41,7 +41,9 @@ def tdb(mjd_utc):
 def vectors(target, jd_tdb):
     """Heliocentric ecliptic J2000 position (AU) and velocity (AU/day) from Horizons."""
     jd = [round(float(j), 6) for j in np.atleast_1d(jd_tdb)]
-    path = CACHE / f"vec_{target.strip(';').replace('/', '_').replace(' ', '_')}_{jd[0]}_{jd[-1]}_{len(jd)}.json"
+    # "4;" is asteroid 4 (Vesta) but "4" is Mars, so the names must stay different.
+    name = target.replace(";", "-small-body").replace("/", "_").replace(" ", "_")
+    path = CACHE / f"vec_{name}_{jd[0]}_{jd[-1]}_{len(jd)}.json"
     if path.exists():
         return np.array(json.loads(path.read_text()))
     rows = []
@@ -116,10 +118,13 @@ def export_field(name, oid, first):
     for k, ((sci, ref), pair) in enumerate(zip(cuts, pairs)):
         stem = f"images/{oid}/{first + k:02d}"
         a, b = align(sci, grid, shape), align(ref, grid, shape)
-        for im, kind in ((a, "image"), (b, "reference")):
-            png(im, OUT / f"{stem}-{kind}.png", -2 * noise, 80 * noise, 2 * noise)
-        png(a - b, OUT / f"{stem}-difference.png", -12 * noise, 80 * noise, 3 * noise)
         ra, dec = float(pred["ra"][k]), float(pred["dec"][k])
+        # White is 80 times the noise, or the object's own peak if that is brighter.
+        gx, gy = (round(float(v)) for v in grid.all_world2pix(ra, dec, 0))
+        white = max(80 * noise, float(np.nanmax(a[max(0, gy - 4):gy + 5, max(0, gx - 4):gx + 5])))
+        for im, kind in ((a, "image"), (b, "reference")):
+            png(im, OUT / f"{stem}-{kind}.png", -2 * noise, white, 2 * noise)
+        png(a - b, OUT / f"{stem}-difference.png", -12 * noise, white, 3 * noise)
         place = lambda r, d: (lambda x, y: dict(ra=round(r, 6), dec=round(d, 6), x=round(float(x), 2),
                                                 y=round(float(shape[0] - 1 - y), 2)))(*grid.all_world2pix(r, d, 0))
         sep = lambda d: np.hypot((d["ra"] - ra) * np.cos(np.radians(dec)), d["dec"] - dec) * 3600

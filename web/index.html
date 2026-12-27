@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wanderer</title>
+  <meta name="description" content="Watch real Solar System objects move through NASA SPHEREx infrared images, and look up any patch of sky.">
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+</head>
+<body data-page="home">
+<a class="skip" href="#main">Skip to content</a>
+<header>
+  <a class="brand" href="./" data-page="home">Wanderer</a>
+  <nav aria-label="Main">
+    <a href="#search" data-page="search">Search the sky</a>
+    <a href="#follow" data-page="follow">Follow an object</a>
+    <a href="#how" data-page="how">How it works</a>
+  </nav>
+  <button id="theme" class="plain" type="button">Light mode</button>
+</header>
+<main id="main" tabindex="-1">
+
+<section id="home" aria-labelledby="home-title">
+  <div id="opening-space"></div>
+  <div class="opening">
+    <h1 id="home-title">Wanderer</h1>
+    <p class="lead">A comet from another star crossed our Solar System in 2025, and a NASA space telescope caught it moving.</p>
+    <a class="button" href="#follow/3i-atlas">Follow the visitor</a>
+    <div class="own">
+      <h2>Or look at your own patch of sky</h2>
+      <form class="coords" novalidate>
+        <label>Right ascension <input name="ra" autocomplete="off" spellcheck="false" placeholder="08h55m10.8s"></label>
+        <label>Declination <input name="dec" autocomplete="off" spellcheck="false" placeholder="-7d14m42.5s"></label>
+        <label>Width <select name="size" class="sizes"></select></label>
+        <label>Wavelength <select name="band" class="bands"></select></label>
+        <button type="submit">Show images</button>
+        <p class="error" role="alert"></p>
+      </form>
+    </div>
+  </div>
+  <p class="scale">Orbits and distances are real. The Sun and planets are drawn far larger than life so you can see them.</p>
+</section>
+
+<section id="search" hidden aria-labelledby="search-title" data-state="empty" data-mode="images">
+  <div class="intro">
+    <h1 id="search-title">Search the sky</h1>
+    <p>Enter a position to play every SPHEREx image of that patch in order. Things that move or change will stand out from the fixed stars.</p>
+  </div>
+  <form class="coords" novalidate>
+    <label>Right ascension <input name="ra" autocomplete="off" spellcheck="false" placeholder="08h55m10.8s"></label>
+    <label>Declination <input name="dec" autocomplete="off" spellcheck="false" placeholder="-7d14m42.5s"></label>
+    <label>Width <select name="size" class="sizes"></select></label>
+    <label>Wavelength <select name="band" class="bands"></select></label>
+    <button type="submit">Show images</button>
+    <p class="error" role="alert"></p>
+  </form>
+  <div class="targets"><span>NASA’s test targets</span><ul class="examples"></ul></div>
+  <p id="s-status" class="status" role="status"></p>
+  <div class="bench">
+    <div class="viewer">
+      <div id="s-stage" class="sky-frame">
+        <canvas id="s-sky" role="img" aria-label="SPHEREx image of the chosen patch"></canvas>
+        <canvas id="s-overlay" aria-hidden="true"></canvas>
+        <span class="compass" aria-hidden="true">North up, east left</span>
+      </div>
+      <p id="s-caption" class="caption"></p>
+      <div class="film">
+        <button id="s-prev" type="button" aria-label="Previous image">Back</button>
+        <button id="s-play" type="button">Play</button>
+        <button id="s-next" type="button" aria-label="Next image">Next</button>
+        <input id="s-when" type="range" min="0" max="0" value="0" aria-label="Image in the series">
+      </div>
+    </div>
+    <div class="side">
+      <fieldset class="modes"><legend>Show</legend>
+        <label><input type="radio" name="smode" value="images" checked><span>Every image</span></label>
+        <label><input type="radio" name="smode" value="visits"><span>Added up</span></label>
+        <label><input type="radio" name="smode" value="difference"><span>Difference</span></label>
+      </fieldset>
+      <p class="hint only-visits">SPHEREx returns to a patch about every six months. Adding the images from one visit makes faint things clearer, but mixes wavelengths.</p>
+      <div class="only-difference pair">
+        <label>From visit <select id="s-from"></select></label>
+        <label>To visit <select id="s-to"></select></label>
+        <p class="hint">Visits can cover different wavelengths, so stars may leave traces here even when nothing moved.</p>
+      </div>
+      <div class="options">
+        <label class="wide">Contrast <input id="s-contrast" type="range" min="3" max="12" step="0.5" value="7"></label>
+        <label>Speed <select id="s-speed"><option value="0.5">1 image every 2 s</option><option value="1" selected>1 image a second</option><option value="2">2 images a second</option></select></label>
+        <label class="check"><input id="s-cross" type="checkbox" checked> Mark the centre</label>
+        <label class="check"><input id="s-gaia" type="checkbox"> Circle Gaia stars, moved to each date</label>
+        <p id="s-gaia-note" class="hint"></p>
+      </div>
+      <dl id="s-facts" class="facts"></dl>
+      <p class="links"><a id="s-source" hidden target="_blank" rel="noopener">Original NASA file (large)</a>
+        <button id="s-copy" class="plain" type="button">Copy link to this patch</button></p>
+      <h2>Spectrum at the centre</h2>
+      <div id="s-spectrum"></div>
+      <p class="hint">Light within 12 arcseconds of the centre, in millijansky. A quick look, not calibrated photometry: light outside that circle is not counted, and a moving star can drift out of it.</p>
+      <button id="s-all" type="button">Add the other wavelength bands</button>
+    </div>
+  </div>
+</section>
+
+<section id="follow" hidden aria-labelledby="follow-title" data-mode="blink">
+  <div class="follow-head">
+    <h1 id="follow-title">Follow <select id="object" aria-label="Object to follow"></select></h1>
+    <p id="kind"></p>
+    <p id="follow-status" class="status" role="status"></p>
+  </div>
+  <div class="views">
+    <div class="view">
+      <div id="space"><p class="scale">Drag to turn, scroll or pinch to zoom. The dashed line is the view from Earth. Planet sizes are not to scale.</p></div>
+    </div>
+    <div class="view">
+      <div id="stage" class="sky-frame" tabindex="0" role="group" aria-label="SPHEREx image. North is up and east is left.">
+        <canvas id="sky"></canvas>
+        <span id="split-line" class="only-slider" aria-hidden="true"></span>
+        <span id="target" hidden aria-hidden="true"></span>
+        <span id="cursor" hidden aria-hidden="true"></span>
+      </div>
+      <p id="caption" class="caption"></p>
+      <div class="tools">
+        <fieldset class="modes"><legend class="sr">Compare dates by</legend>
+          <label><input type="radio" name="mode" value="blink" checked><span>Blink</span></label>
+          <label><input type="radio" name="mode" value="slider"><span>Slider</span></label>
+          <label><input type="radio" name="mode" value="difference"><span>Difference</span></label>
+        </fieldset>
+        <button id="spot" type="button">Can you spot it?</button>
+        <span class="only-blink pairbuttons"><button id="blink-pause" type="button">Pause blinking</button><button id="blink-swap" type="button">Swap date</button></span>
+        <input id="split" class="only-slider" type="range" min="0" max="100" value="50" aria-label="Divide between the two dates">
+        <label class="check"><input id="marker" type="checkbox" checked> Show marker</label>
+      </div>
+      <p id="spot-result" role="status"></p>
+    </div>
+  </div>
+  <div class="timeline">
+    <button id="play" type="button">Play</button>
+    <div class="track"><input id="when" type="range" min="0" max="0" value="0" aria-label="Observation"><ol id="ticks" aria-hidden="true"></ol></div>
+  </div>
+  <dl class="facts panel">
+    <div><dt>Date</dt><dd id="f-date"></dd></div>
+    <div><dt>Wavelength</dt><dd id="f-wave"></dd></div>
+    <div><dt>Distance from Earth</dt><dd id="f-dist"></dd></div>
+    <div><dt>Speed around the Sun</dt><dd id="f-speed"></dd></div>
+    <div class="long"><dt>Did our detector find it?</dt><dd id="f-found"></dd></div>
+    <div class="long"><dt>Original NASA files (large)</dt><dd><a id="f-source" target="_blank" rel="noopener">This image</a>, <a id="f-reference" target="_blank" rel="noopener">comparison image</a></dd></div>
+  </dl>
+</section>
+
+<section id="how" hidden aria-labelledby="how-title">
+  <article>
+    <h1 id="how-title">How it works</h1>
+    <p>Stars stay almost still from month to month. Comets and asteroids do not. If you line up two pictures of the same sky taken on different dates, whatever is in one and missing from the other has moved, changed, or is a flaw in the picture.</p>
+    <h2>From NASA’s images to a detection</h2>
+    <ol>
+      <li>We cut small patches out of SPHEREx images held at NASA’s archive, IRSA.</li>
+      <li>For each one we pick an image of the same sky from another date at nearly the same wavelength, because every SPHEREx pixel sees its own shade of infrared.</li>
+      <li>We remove the glow of Solar System dust, hide pixels NASA flags as bad, and line the two up using the sky positions stored in the files.</li>
+      <li>We subtract one from the other and keep points at least five times brighter than the noise. This step never sees the predicted position.</li>
+      <li>We look for points that move in a straight line at a steady speed.</li>
+      <li>Only then do we compare with JPL Horizons, NASA’s record of where Solar System objects are.</li>
+    </ol>
+    <h2>What we found</h2>
+    <div class="scroll"><table id="results">
+      <thead><tr><th scope="col">Object</th><th scope="col">Found in images</th><th scope="col">Measured motion, arcsec per hour</th><th scope="col">Horizons</th></tr></thead>
+      <tbody></tbody>
+    </table></div>
+    <p id="comet-score"></p>
+    <p id="control"></p>
+    <h2>What to be careful about</h2>
+    <ul>
+      <li>All six objects were already known. We have not discovered anything, and leftover detections are unverified candidates, most likely noise or cosmic rays.</li>
+      <li>We chose patches of sky knowing the object would cross them. The method finds bright, known objects. It is not a survey.</li>
+      <li>The cut that rejects cosmic rays was tuned on the comet patch and the empty patch, so their scores are a little flattering. The asteroid patches were not used for tuning.</li>
+      <li>Ceres and Vesta are so bright that they saturate the detector in some images.</li>
+      <li>Wavelengths come from the lookup table inside each file, which IRSA recommends for display and not for precise spectroscopy.</li>
+      <li>Positions between Horizons samples are interpolated. Jupiter, Saturn, Uranus, Neptune and Mars are shown at the centre of mass of the planet and its moons.</li>
+      <li>In the 3D view, distances and orbits are to scale. The sizes of the Sun, planets and objects are not.</li>
+      <li>Pictures are brightened so faint stars show. White is set separately for each date, so brightness can’t be compared by eye between dates in the timeline.</li>
+      <li>SPHEREx pixels are 6.15 arcseconds wide, so close or faint objects blur together.</li>
+    </ul>
+    <h2>Data and credits</h2>
+    <p>This publication makes use of data products from the Spectro-Photometer for the History of the Universe, Epoch of Reionization and Ices Explorer (SPHEREx), which is a joint project of the Jet Propulsion Laboratory and the California Institute of Technology, and is funded by the National Aeronautics and Space Administration.</p>
+    <p>Images come from the <a href="https://irsa.ipac.caltech.edu/Missions/spherex.html" target="_blank" rel="noopener">NASA/IPAC Infrared Science Archive</a>. Positions and orbits come from <a href="https://ssd.jpl.nasa.gov/horizons/" target="_blank" rel="noopener">JPL Horizons</a>. Star positions come from the European Space Agency’s <a href="https://www.cosmos.esa.int/gaia" target="_blank" rel="noopener">Gaia mission</a>, third data release.</p>
+    <p>Wanderer is a student project built around the NASA Space Apps challenge “Planet X and SPHEREx”. It is not endorsed by NASA.</p>
+  </article>
+</section>
+</main>
+<noscript><p class="status">Wanderer needs JavaScript to draw the sky.</p></noscript>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

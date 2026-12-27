@@ -24,7 +24,7 @@ from pipeline import gaia, irsa, wavelength
 from pipeline.cutout import PIXEL_ARCSEC, Cutout, align, flag_bits, north_up
 
 ROOT = Path(__file__).parent.parent
-SITE = ROOT / "web/dist"
+SITE = ROOT / "web/dist.nosync"
 SIZES = (0.05, 0.1, 0.15, 0.25)     # degrees
 IRSA_SLOTS = threading.Semaphore(6)  # be polite: at most 6 downloads at once
 _searches, _lock = OrderedDict(), threading.Lock()
@@ -150,11 +150,15 @@ class Handler(SimpleHTTPRequestHandler):
             super().log_message(fmt, *args)
 
 
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+    request_queue_size = 128  # a page asks for many images at once; the default of 5 drops some
+
+
 def main(port=8787):
     if not SITE.exists():
-        print("Note: web/dist is missing. Run 'npm run build' in web/ to serve the website too.")
-    server = ThreadingHTTPServer(("127.0.0.1", port), partial(Handler, directory=str(SITE)))
-    server.daemon_threads = True
+        print("Note: web/dist.nosync is missing. Run 'npm run build' in web/ to serve the website too.")
+    server = Server(("127.0.0.1", port), partial(Handler, directory=str(SITE)))
     print(f"Wanderer is running at http://127.0.0.1:{port}  (Ctrl+C to stop)", flush=True)
     try:
         server.serve_forever()

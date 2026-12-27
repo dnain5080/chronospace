@@ -1,33 +1,106 @@
 # Wanderer
 
-See how the sky changes in real NASA SPHEREx infrared images. Main tool (planned):
-type any sky coordinates and play the images as a short video. Showcase (planned):
-follow the interstellar comet 3I/ATLAS in 3D. Built for the 2026 Space Apps
-challenge "Planet X and SPHEREx". No simulated data is used anywhere.
+See real Solar System objects move through real NASA SPHEREx infrared images.
+Built around the NASA Space Apps challenge "Planet X and SPHEREx". It uses no
+simulated or placeholder data, and it has not discovered anything new.
 
-## Run Phase 1
-    python3 -m venv .venv
+- **Search the sky:** type any coordinates and play every SPHEREx image of that patch
+  like a short film. You can add up the images from each visit, subtract one visit from
+  another, circle Gaia stars and see a quick spectrum. The address bar holds a link you can share.
+- **Follow an object:** the interstellar comet 3I/ATLAS and five asteroids in 3D, next to
+  the NASA image taken at that moment. Blink, slide, subtract, or try to spot it yourself.
+- **How it works:** method, results and limits in plain words.
+
+## Run it
+
+You need Python 3.12 and Node 22.
+
+    python3.12 -m venv .venv
     .venv/bin/pip install -r requirements.txt
-    .venv/bin/python -m pipeline.phase1_select   
-    .venv/bin/python -m pipeline.phase1_download   # about 95 MB
-    .venv/bin/python -m pipeline.phase1_report
+    cd web && npm ci && npm run build && cd ..
+    .venv/bin/python -m server
+
+Open http://127.0.0.1:8787. "Follow an object" works offline. "Search the sky" needs the
+internet: each image is about 0.1 MB, so a search is usually 5 to 15 MB. Images are kept
+in `data/raw`, which you can delete at any time to free space.
+
+The small server is needed because NASA's archive does not let web pages read its files
+directly. It listens only on your own computer, and fetches only images that its own
+archive search returned.
+
+If the project is on an iCloud-synced Desktop, iCloud can rename files while they are being
+rebuilt. The built site goes in `web/dist.nosync` to avoid this, but moving the project to
+a folder that is not synced is safer.
+
+## Test it
+
     .venv/bin/python -m pytest -q
+    cd web && npm test
 
-Results: `results/phase1_checks.json` and `results/phase1_*.png`.
+## Rebuild the results from NASA's data
 
-## Run Phase 2
-    .venv/bin/python -m pipeline.fields            # about 255 MB: a comet patch and a control patch
-    .venv/bin/python -m pipeline.detect            # finds sources without knowing any predicted position
-    .venv/bin/python -m pipeline.phase2_check      # misses, false alarms, known asteroids
-    .venv/bin/python -m pytest tests/test_link.py  # fails until pipeline/link.py is written
-    .venv/bin/python -m pipeline.tracks     # needs pipeline/link.py
+About 50 MB of downloads in total. Steps already done are skipped.
 
-`pipeline/link.py` is an exercise: the guide is at the top of the file.
-Known miss: comet image 0, where a cosmic-ray hit in the reference image covers the comet.
+    .venv/bin/python -m pipeline.phase1_select && .venv/bin/python -m pipeline.phase1_download
+    .venv/bin/python -m pipeline.phase1_report    # is the comet really there?
+    .venv/bin/python -m pipeline.fields           # choose and download the image pairs
+    .venv/bin/python -m pipeline.detect           # find sources, never using predicted positions
+    .venv/bin/python -m pipeline.tracks           # join them into tracks, then compare with Horizons
+    .venv/bin/python -m pipeline.phase2_check     # misses and false alarms
+    .venv/bin/python -m pipeline.bright_stars
+    .venv/bin/python -m pipeline.export           # write web/public/data
+
+## Method
+
+1. Find images covering a patch and cut out small squares.
+2. Pair each with an image of the same sky from another date at a similar wavelength
+   (within 0.022 micron at the object; one wavelength channel is about 0.038 micron).
+3. Subtract the ZODI layer, hide pixels flagged as bad, and align using the sky
+   coordinates (WCS) in the files.
+4. Subtract the pair and keep sources above 5 times the noise.
+5. Join detections that move in a straight line at a steady speed.
+6. Only then compare with JPL Horizons, using SPHEREx's own position as the viewpoint.
+
+## Results
+
+| Object | Found in images | Measured speed (arcsec/hour) | Horizons |
+|---|---|---|---|
+| 3I/ATLAS | 16 of 23 | 174.79 ± 0.22 | 175.04 |
+| Ceres | 7 of 8 | 35.45 ± 0.08 | 35.46 |
+| Vesta | 6 of 7 | 38.01 ± 0.21 | 38.00 |
+| Juno | 7 of 7 | 28.71 ± 0.07 | 28.72 |
+| Hygiea | 10 of 10 | 19.79 ± 0.11 | 19.83 |
+| Psyche | 6 of 6 | 37.44 ± 0.08 | 37.44 |
+
+Comet speed comes from the 12 December 2025 images. A control patch with no known
+asteroid brighter than magnitude 21 gave 7 stray detections in 12 images and no tracks.
+
+## Limits
+
+- The objects are bright and known, and we picked patches they were known to cross. This
+  is a demonstration, not a survey.
+- In the comet patch, 11 fainter known asteroids were all missed, and there were 11 other
+  detections. Leftovers are unverified candidates, most likely noise or cosmic rays.
+- The cosmic-ray cut was tuned on the comet and control patches. The asteroid patches
+  were not used for tuning.
+- Five of the 11 August 2025 comet images show no detection. Four are too faint there and
+  one has a bad pixel on the comet. Other misses: a cosmic ray in a comparison image (comet), saturation
+  (Ceres), and a bad pixel in a comparison image (Vesta).
+- Wavelengths use the lookup table in each file, which IRSA recommends for display, not
+  precise spectroscopy. The site's spectrum is a quick look, not calibrated photometry.
+- "Added up" and "Difference" on the search page mix wavelengths, so ordinary stars can
+  leave traces.
+- Of NASA's five test targets, only WISE 0855 has been checked in the images. It was seen
+  at 12, 17 and 17 times the noise in its first three visits, moving west as expected.
+- 3D positions are interpolated between Horizons samples and tested at three dates to
+  within 0.0001 AU. Planet sizes are not to scale.
+- Tested in one Chromium-based browser only.
 
 ## Data and credit
-SPHEREx DR1 and QR3 images from NASA/IPAC IRSA; positions from JPL Horizons; stars
-from Gaia DR3.
+
+SPHEREx DR1 and QR3 images from the NASA/IPAC Infrared Science Archive (IRSA). Positions
+and orbits from JPL Horizons; known-asteroid lists from the JPL Small-Body Identification
+API; image visits from IRSA's MOST. Stars from ESA's Gaia DR3, read from IRSA.
 
 This publication makes use of data products from the Spectro-Photometer for the
 History of the Universe, Epoch of Reionization and Ices Explorer (SPHEREx), which is

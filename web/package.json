@@ -1,14 +1,12 @@
 {
-  "name": "web",
+  "name": "wanderer-web",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "Wanderer website",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "test": "vitest run"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
   "dependencies": {
     "@fontsource-variable/hanken-grotesk": "^6.0.1",
     "@fontsource/marcellus": "^6.0.0",
@@ -20,5 +18,7 @@
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "vitest": "^5.1.2"
-  }
+  },
+  "private": true,
+  "type": "module"
 }
