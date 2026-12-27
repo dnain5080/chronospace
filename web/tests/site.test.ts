@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { cardHtml, type Wonders } from '../src/card'
 import { positionAt } from '../src/ephemeris'
+import { drawMarks, nearest, type Mark } from '../src/markers'
 import { centreFlux, median, stack, subtract } from '../src/pixels'
 import { dateTime, parseDec, parseRa, toPixel } from '../src/sky'
 import { compass, isSeen, toCsv } from '../src/track'
@@ -79,7 +81,7 @@ describe('pixels', () => {
 })
 
 describe('object IDs', () => {
-  for (const f of ['comet', 'ceres', 'vesta', 'juno', 'hygiea', 'psyche', 'control']) it(`put ${f} at the pixel its sky position says, and never list a position that was not measured`, () => {
+  for (const f of ['comet', 'uranus', 'neptune', 'ceres', 'vesta', 'juno', 'hygiea', 'psyche', 'control']) it(`put ${f} at the pixel its sky position says, and never list a position that was not measured`, () => {
     const c = read(`tracks/${f}/catalog.json`)
     for (const o of [...c.movers, ...c.fixed]) for (const s of o.track) if (s) {
       const p = toPixel(s.ra, s.dec, c.ra, c.dec, c.pixels, c.arcsec_per_pixel)
@@ -92,5 +94,40 @@ describe('object IDs', () => {
   it('names directions and sightings', () => {
     expect([compass(0), compass(289), compass(350)]).toEqual(['north', 'west', 'north'])
     expect(isSeen(null)).toBe(false)
+  })
+})
+
+describe('markers and cards', () => {
+  const mark = (over: Partial<Mark>): Mark => ({ id: 'S1', tone: 'star', x: 50, y: 50, label: 'S1', named: false, chosen: false, seen: true, ...over })
+  it('stay the same small size on screen whatever the picture size, and leave the object uncovered', () => {
+    for (const scale of [0.1, 0.4]) {
+      const d = /class="tick" d="M([\d.]+)/.exec(drawMarks([mark({})], 100, scale))![1]
+      expect((Number(d) - 50) / scale).toBeCloseTo(6, 0)
+    }
+  })
+  it('hide an unselected star’s ID until it is pointed at, and always show a mover’s', () => {
+    expect(drawMarks([mark({})], 100, 0.15)).toContain('onhover')
+    expect(drawMarks([mark({ id: 'M1', tone: 'moving', label: 'M1 Juno' })], 100, 0.15)).not.toContain('onhover')
+  })
+  it('pick the nearest object within reach, and nothing beyond it', () => {
+    const items = [{ id: 'a', x: 10, y: 10 }, { id: 'b', x: 13, y: 10 }]
+    expect(nearest(items, 12, 10, 5)?.id).toBe('b')
+    expect(nearest(items, 40, 40, 5)).toBeUndefined()
+  })
+  it('escape names from catalogues', () => {
+    expect(cardHtml('G1', { title: '<b>x', kind: '', groups: [], sources: [] }, [])).not.toContain('<b>x')
+  })
+  it('every scene object has a unique ID, a card, and sits where its sky position says', () => {
+    const w = read('wonders.json') as Wonders
+    expect(w.scenes.length).toBe(8)
+    for (const s of w.scenes) {
+      expect(new Set(s.objects.map((o) => o.id)).size).toBe(s.objects.length)
+      for (const o of s.objects) {
+        const p = toPixel(o.ra, o.dec, s.ra, s.dec, s.pixels, 6.15)
+        expect(Math.hypot(p.x - o.x, p.y - o.y)).toBeLessThan(0.05)
+        expect(o.facts.title && o.facts.sources).toBeTruthy()
+      }
+    }
+    for (const l of w.loops) expect(l.at.length).toBe(l.frames)
   })
 })

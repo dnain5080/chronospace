@@ -14,6 +14,7 @@
   <nav aria-label="Main">
     <a href="#search" data-page="search">Search<span class="rest">&nbsp;the sky</span></a>
     <a href="#track" data-page="track">Track<span class="rest">&nbsp;what moves</span></a>
+    <a href="#explore" data-page="explore">Explore<span class="rest">&nbsp;the universe</span></a>
     <a href="#follow" data-page="follow">Follow<span class="rest">&nbsp;an object</span></a>
     <a href="#how" data-page="how">How it works</a>
   </nav>
@@ -106,11 +107,11 @@
 <section id="track" hidden aria-labelledby="track-title" data-state="empty">
   <div class="intro">
     <h1 id="track-title">Track what moves</h1>
-    <p>Every object in these NASA images has its own ID, and keeps it from image to image. M is something moving, S is a star or galaxy that stays put.</p>
+    <p>Every object in these NASA images has its own ID, and keeps it from image to image. M is something moving, G is a galaxy, S is a star or a fixed point we can’t identify. Click any of them to see what is known about it.</p>
   </div>
   <div class="targets"><span>Ready to open</span><ul id="t-saved" class="examples"></ul></div>
   <form id="t-form" novalidate>
-    <label for="t-query">Or find another asteroid, by name or by position</label>
+    <label for="t-query">Or find another asteroid or planet, by name or by position</label>
     <input id="t-query" autocomplete="off" spellcheck="false" placeholder="Pallas">
     <button type="submit">Find visits</button>
   </form>
@@ -131,15 +132,15 @@
       </div>
     </div>
     <div class="side">
-      <h2>Moving</h2>
-      <div id="t-movers"></div>
+      <div id="t-movers" role="group" aria-label="Moving objects"></div>
+      <div id="t-card" class="card" role="region" aria-label="About the chosen object" aria-live="polite"></div>
       <fieldset class="modes"><legend>Show</legend>
         <label><input type="radio" name="tview" value="image" checked><span>Image</span></label>
         <label><input type="radio" name="tview" value="difference"><span>Difference</span></label>
       </fieldset>
-      <div class="options"><label>Star IDs <select id="t-stars"><option value="some">The 25 brightest</option><option value="all">All</option><option value="none">None</option></select></label></div>
-      <details><summary>All fixed stars and galaxies</summary>
-        <div class="scroll tall"><table id="t-fixed"><thead><tr><th scope="col">ID</th><th scope="col">Seen in</th><th scope="col">RA, Dec</th></tr></thead><tbody></tbody></table></div>
+      <div class="options"><label>Mark <select id="t-stars"><option value="some">What moves, galaxies and bright stars</option><option value="all">Everything, with IDs</option><option value="none">Only what moves</option></select></label></div>
+      <details><summary>All stars and galaxies here</summary>
+        <div class="scroll tall"><table id="t-fixed"><thead><tr><th scope="col">ID</th><th scope="col">What it is</th><th scope="col">Seen in</th></tr></thead><tbody></tbody></table></div>
       </details>
       <p id="t-left" class="hint"></p>
       <p class="links"><button id="t-csv" class="plain" type="button">Download all IDs and positions (CSV)</button>
@@ -149,6 +150,47 @@
   <div class="strip">
     <h2 id="t-strip-title"></h2>
     <ol id="t-strip"></ol>
+  </div>
+</section>
+
+<section id="explore" hidden aria-labelledby="explore-title" data-view="spherex">
+  <div class="intro">
+    <h1 id="explore-title">Explore the universe</h1>
+    <p>Real pictures we made from SPHEREx’s infrared images. Click a galaxy or star to see what is known about it.</p>
+  </div>
+  <p id="x-status" class="status" role="status"></p>
+  <ul id="x-scenes" aria-label="Pictures"></ul>
+  <div class="bench">
+    <div class="viewer">
+      <div class="sky-frame" id="x-frame">
+        <img id="x-sky" alt="">
+        <svg id="x-overlay" aria-hidden="true"></svg>
+        <span class="compass" aria-hidden="true">North up, east left</span>
+      </div>
+      <figure id="x-photo"><img alt=""><figcaption></figcaption></figure>
+      <p id="x-caption" class="caption"></p>
+    </div>
+    <div class="side">
+      <div><h2 id="x-title"></h2><p id="x-kind"></p><p id="x-line" class="quiet"></p></div>
+      <fieldset class="modes" id="x-modes"><legend>Picture</legend>
+        <label><input type="radio" name="xview" value="spherex" checked><span>SPHEREx, infrared</span></label>
+        <label><input type="radio" name="xview" value="photo"><span>NASA photo</span></label>
+      </fieldset>
+      <div id="x-card" class="card" role="region" aria-label="About the chosen object" aria-live="polite"></div>
+      <div class="options"><label>Mark <select id="x-ids"><option value="some">Galaxies and nebulae</option><option value="all">Everything</option><option value="none">Only the chosen object</option></select></label></div>
+      <details><summary id="x-list-title"></summary><ul id="x-list"></ul></details>
+      <p class="hint">Black spots are pixels too bright or too damaged to use. We leave them black and do not fill them in.</p>
+    </div>
+  </div>
+  <div class="group">
+    <div class="group-head"><h2>Caught moving in our Solar System</h2><button id="x-pause" type="button">Pause clips</button></div>
+    <p class="quiet">Each clip is made of real SPHEREx images of one patch of sky. The stars stay put and one thing moves. Open a clip to follow it image by image.</p>
+    <ul id="x-loops"></ul>
+  </div>
+  <div class="group">
+    <h2>Too bright or too wide for our pictures</h2>
+    <p class="quiet">SPHEREx overloads on the Orion Nebula, and the other two are far wider than one patch, so these are photos from other NASA missions.</p>
+    <ul id="x-photos"></ul>
   </div>
 </section>
 
@@ -213,7 +255,10 @@
     </ol>
     <h2>How objects get their IDs</h2>
     <p>On the <a href="#track">tracking page</a>, a point gets an M number only if it lines up at a steady speed in at least five images. It keeps that number in every image. Where it can’t be measured, the page says why and does not guess.</p>
-    <p>Stars and galaxies get S numbers, brightest first. We add all the images together to find them, then look for each one at the same place in every image.</p>
+    <p>Galaxies get G numbers and stars get S numbers, brightest first. We add all the images together to find them, then look for each one at the same place in every image. Whether a point is a star or a galaxy comes from the Gaia and NED catalogues. When they don’t settle it, the page says so.</p>
+    <p>Uranus and Neptune creep along so slowly that one visit is not enough. We follow them over several days and compare with images from another season.</p>
+    <h2>Where the facts come from</h2>
+    <p>The facts on each card come from public catalogues: JPL for asteroids, comets and planets, Gaia for stars, NED for galaxies, and NASA photo captions for a few famous distances. Photos come from the <a href="https://images.nasa.gov/" target="_blank" rel="noopener">NASA Image and Video Library</a>. If a catalogue has no value, the card leaves it out. Distances to far galaxies are worked out from how much their light has been stretched.</p>
     <p>Names come last. A moving object is named only if both its position and its motion agree with JPL’s list. Anything else is called an unverified candidate.</p>
     <p>There is a limit. In these images, asteroids fainter than about magnitude 15 usually disappear into the noise. We added up the December pictures along the exact paths of the 11 faint asteroids JPL lists there, and none of them showed.</p>
     <h2>What we found</h2>
@@ -225,7 +270,7 @@
     <p id="control"></p>
     <h2>What to be careful about</h2>
     <ul>
-      <li>All six objects were already known. We have not discovered anything, and leftover detections are unverified candidates, most likely noise or cosmic rays.</li>
+      <li>Everything we named was already known. We have not discovered anything, and leftover detections are unverified candidates, most likely noise or cosmic rays.</li>
       <li>We chose patches of sky knowing the object would cross them. The method finds bright, known objects. It is not a survey.</li>
       <li>The cut that rejects cosmic rays was tuned on the comet patch and the empty patch, so their scores are a little flattering. The asteroid patches were not used for tuning.</li>
       <li>Ceres and Vesta are so bright that they saturate the detector in some images.</li>
@@ -237,7 +282,7 @@
     </ul>
     <h2>Data and credits</h2>
     <p>This publication makes use of data products from the Spectro-Photometer for the History of the Universe, Epoch of Reionization and Ices Explorer (SPHEREx), which is a joint project of the Jet Propulsion Laboratory and the California Institute of Technology, and is funded by the National Aeronautics and Space Administration.</p>
-    <p>Images come from the <a href="https://irsa.ipac.caltech.edu/Missions/spherex.html" target="_blank" rel="noopener">NASA/IPAC Infrared Science Archive</a>. Positions and orbits come from <a href="https://ssd.jpl.nasa.gov/horizons/" target="_blank" rel="noopener">JPL Horizons</a>. Star positions come from the European Space Agency’s <a href="https://www.cosmos.esa.int/gaia" target="_blank" rel="noopener">Gaia mission</a>, third data release.</p>
+    <p>Images come from the <a href="https://irsa.ipac.caltech.edu/Missions/spherex.html" target="_blank" rel="noopener">NASA/IPAC Infrared Science Archive</a>. Positions and orbits come from <a href="https://ssd.jpl.nasa.gov/horizons/" target="_blank" rel="noopener">JPL Horizons</a>. Galaxy data come from the <a href="https://ned.ipac.caltech.edu/" target="_blank" rel="noopener">NASA/IPAC Extragalactic Database (NED)</a>, which is funded by NASA and operated by the California Institute of Technology. Star data come from the European Space Agency’s <a href="https://www.cosmos.esa.int/gaia" target="_blank" rel="noopener">Gaia mission</a>, third data release.</p>
     <p>Wanderer is a student project built around the NASA Space Apps challenge “Planet X and SPHEREx”. It is not endorsed by NASA.</p>
   </article>
 </section>

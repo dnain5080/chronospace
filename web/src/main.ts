@@ -3,6 +3,7 @@ import '@fontsource-variable/hanken-grotesk/wght.css'
 import '@fontsource/spline-sans-mono/latin-400.css'
 import './style.css'
 import { $, escapeHtml, getJson } from './dom'
+import { ExplorePage } from './explore'
 import { FollowPage } from './follow'
 import { SearchPage, type Query } from './search'
 import { parseDec, parseRa } from './sky'
@@ -23,7 +24,7 @@ const EXAMPLES: [string, number, number, number][] = [
 const BANDS = ['0.7 to 1.1 µm', '1.1 to 1.7 µm', '1.6 to 2.4 µm', '2.4 to 3.9 µm', '3.8 to 4.4 µm', '4.4 to 5.0 µm']
 const SIZES: [number, string][] = [[0.05, '3 arcmin'], [0.1, '6 arcmin'], [0.15, '9 arcmin'], [0.25, '15 arcmin']]
 
-const pages = { home: $('#home'), search: $('#search'), track: $('#track'), follow: $('#follow'), how: $('#how') }
+const pages = { home: $('#home'), search: $('#search'), track: $('#track'), explore: $('#explore'), follow: $('#follow'), how: $('#how') }
 type Page = keyof typeof pages
 
 function theme(set?: string) {
@@ -54,7 +55,7 @@ function setupForms() {
       navigate(searchUrl({ ra: round(ra), dec: round(dec), size: Number(get('size').value), band: Number(get('band').value) }))
     }
   }
-  for (const list of document.querySelectorAll('.examples'))
+  for (const list of document.querySelectorAll('#search .examples'))
     list.innerHTML = EXAMPLES.map(([name, ra, dec, band]) => `<li><a href="${searchUrl({ ra, dec, size: 0.1, band })}">${escapeHtml(name)}</a></li>`).join('')
 }
 const round = (v: number) => Math.round(v * 1e5) / 1e5
@@ -62,7 +63,7 @@ const searchUrl = (q: Query) => `?ra=${q.ra}&dec=${q.dec}&size=${q.size}&band=${
 
 function navigate(url: string) { history.pushState(null, '', url); route() }
 
-let search: SearchPage | undefined, track: TrackPage | undefined, follow: FollowPage | undefined, solar: SolarView | undefined, catalog: Index | undefined
+let search: SearchPage | undefined, track: TrackPage | undefined, explore: ExplorePage | undefined, follow: FollowPage | undefined, solar: SolarView | undefined, catalog: Index | undefined
 
 function show(page: Page) {
   for (const [name, el] of Object.entries(pages)) el.hidden = name !== page
@@ -74,7 +75,8 @@ function show(page: Page) {
   if (page !== 'follow') follow?.close()
   if (page !== 'search') search?.close()
   if (page !== 'track') track?.close()
-  document.title = { home: 'Wanderer', search: 'Search the sky, Wanderer', track: 'Track what moves, Wanderer', follow: 'Follow an object, Wanderer', how: 'How it works, Wanderer' }[page]
+  if (page !== 'explore') explore?.close()
+  document.title = { home: 'Wanderer', search: 'Search the sky, Wanderer', track: 'Track what moves, Wanderer', explore: 'Explore the universe, Wanderer', follow: 'Follow an object, Wanderer', how: 'How it works, Wanderer' }[page]
 }
 
 function route() {
@@ -89,6 +91,10 @@ function route() {
     show('track')
     track ??= new TrackPage(pages.track, (h) => navigate(`./${h}`))
     void track.open(hash[1])
+  } else if (hash[0] === 'explore') {
+    show('explore')
+    explore ??= new ExplorePage(pages.explore)
+    void explore.open(hash[1])
   } else if (hash[0] === 'how') { show('how'); scrollTo(0, 0) }
   else if (params.has('ra') || hash[0] === 'search') {
     show('search')

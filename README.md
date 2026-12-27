@@ -8,9 +8,13 @@ simulated or placeholder data, and it has not discovered anything new.
   like a short film. You can add up the images from each visit, subtract one visit from
   another, circle Gaia stars and see a quick spectrum. The address bar holds a link you can share.
 - **Track what moves:** every object in a set of NASA images gets an ID that stays the same
-  in every image. M1, M2 are moving, S1, S2 are stars and galaxies that stay put. Seven
-  patches open at once; you can also look up another asteroid by name (Pallas) or a position.
+  in every image. M1, M2 are moving, G1, G2 are galaxies, S1, S2 are stars. Click one to see
+  what is known about it: size, day, orbit, distance, and a NASA photo where one exists. Nine
+  patches open at once; you can also look up another asteroid, Uranus or Neptune by name, or a position.
   All IDs and positions download as a CSV file.
+- **Explore the universe:** eight colour pictures of galaxies and nebulae made from SPHEREx
+  images, with IDs and facts for what is in them (50 galaxies, 42 of them in the Coma Cluster),
+  next to photos from other NASA missions. Below them, moving clips of the eight objects we track.
 - **Follow an object:** the interstellar comet 3I/ATLAS and five asteroids in 3D, next to
   the NASA image taken at that moment. Blink, slide, subtract, or try to spot it yourself.
 - **How it works:** method, results and limits in plain words.
@@ -24,8 +28,8 @@ You need Python 3.12 and Node 22.
     cd web && npm ci && npm run build && cd ..
     .venv/bin/python -m server
 
-Open http://127.0.0.1:8787. "Follow an object" and the seven ready patches under "Track what
-moves" work offline. "Search the sky" needs the internet: each image is about 0.1 MB, so a search is usually 5 to 15 MB. Tracking a
+Open http://127.0.0.1:8787. "Follow an object" and the nine ready patches under "Track what
+moves" and everything under "Explore the universe" work offline. "Search the sky" needs the internet: each image is about 0.1 MB, so a search is usually 5 to 15 MB. Tracking a
 new asteroid downloads up to about 25 MB; the button says how much. Images are kept
 in `data/raw`, which you can delete at any time to free space.
 
@@ -44,7 +48,7 @@ a folder that is not synced is safer.
 
 ## Rebuild the results from NASA's data
 
-About 140 MB of downloads in total. Steps already done are skipped.
+About 180 MB of downloads in total. Steps already done are skipped.
 
     .venv/bin/python -m pipeline.phase1_select && .venv/bin/python -m pipeline.phase1_download
     .venv/bin/python -m pipeline.phase1_report    # is the comet really there?
@@ -54,7 +58,8 @@ About 140 MB of downloads in total. Steps already done are skipped.
     .venv/bin/python -m pipeline.phase2_check     # misses and false alarms
     .venv/bin/python -m pipeline.bright_stars
     .venv/bin/python -m pipeline.export           # write web/public/data
-    .venv/bin/python -m pipeline.catalog comet ceres vesta juno hygiea psyche control   # object IDs
+    .venv/bin/python -m pipeline.catalog comet ceres vesta juno hygiea psyche control uranus neptune   # object IDs and facts
+    .venv/bin/python -m pipeline.wonders          # galaxy pictures, photos and clips
 
 ## Method
 
@@ -72,6 +77,19 @@ steady speed in 5 or more images. Stars are found in all images added together, 
 in each one. A name is added only when position and motion both agree with JPL. Where an object
 could not be measured, the page says why instead of guessing.
 
+Uranus and Neptune move only 1 to 2 arcsec an hour, so they are followed over 4 to 6 days and
+compared with images at least 40 days apart. A path must cover 40% of the images and at least 3
+separate times.
+
+Facts (`pipeline/facts.py`) are looked up after finding and naming, and never help to find anything.
+A fixed point is called a galaxy only if NED lists one within one pixel (6 arcsec) and Gaia sees no
+star-like drift or distance there. Values a catalogue lacks are left out. Distances of far galaxies
+are light-travel times worked out from redshift (Planck 2018 cosmology); members of the Coma Cluster
+share the cluster's distance. Nearby distances are quoted from NASA photo captions.
+
+Galaxy pictures (`pipeline/wonders.py`) show three infrared wavelengths as blue, green and red,
+two images each. The colours are not what an eye would see. Pixels unusable in every image stay black.
+
 ## Results
 
 | Object | Found in images | Measured speed (arcsec/hour) | Horizons |
@@ -86,10 +104,13 @@ could not be measured, the page says why instead of guessing.
 Comet speed comes from the 12 December 2025 images. A control patch with no known
 asteroid brighter than magnitude 21 gave 7 stray detections in 12 images and no tracks.
 
-How reliable the IDs are, measured on the seven ready patches:
+How reliable the IDs are, measured on the seven asteroid, comet and control patches unless stated:
 
 - Movers: all 6 known objects found and named, none in the control patch. With the image times
   shuffled 100 times per patch, so nothing real can line up, no false mover appeared.
+- Uranus was measured in 30 of 34 images at 1.95 arcsec an hour (JPL 2.0) and Neptune in 18 of 18 at
+  0.98 (JPL 1.0). With the planet removed, or the image times shuffled 100 times, no false mover appeared.
+- Pallas, looked up by name and tracked from a fresh download: 11 of 11 images, 23.0 (JPL 22.9).
 - Fixed objects: 675 in total. In each patch 89% to 100% lie within 6 arcsec of a Gaia star
   (1% to 17% would by chance). The same ID typically stays within about 1 arcsec between images.
 
@@ -112,7 +133,10 @@ bright ones better; that has not been checked.
   estimate from how clearly Hygiea (magnitude 12) shows. Adding the 12 comet-patch images along the
   exact paths of the 11 fainter asteroids there showed none of them.
 - An object must appear in at least 5 images within a day and move about 5 arcsec an hour or more.
-  Uranus and Neptune are slower than that and are not supported.
+  Slower things are only looked for when you choose Uranus or Neptune. The other planets are not supported.
+- A few fixed points match no catalogue clearly and are labelled "Not identified". A wrong match is
+  possible where galaxies crowd together, because SPHEREx pixels are wide.
+- The Orion Nebula overloads SPHEREx's detector, so only a NASA photo is shown.
 - Each patch is 15 arcmin wide (30 for the comet and control patches), and at most 150 stars get IDs.
 
 - The objects are bright and known, and we picked patches they were known to cross. This
@@ -137,6 +161,11 @@ bright ones better; that has not been checked.
 SPHEREx DR1 and QR3 images from the NASA/IPAC Infrared Science Archive (IRSA). Positions
 and orbits from JPL Horizons; known-asteroid lists from the JPL Small-Body Identification
 API; image visits from IRSA's MOST. Stars from ESA's Gaia DR3, read from IRSA.
+Asteroid facts from the JPL Small-Body Database, planet facts from JPL's planetary parameters table.
+Photos from the NASA Image and Video Library, credited on the page.
+
+This research has made use of the NASA/IPAC Extragalactic Database (NED), which is funded by NASA
+and operated by the California Institute of Technology.
 
 This publication makes use of data products from the Spectro-Photometer for the
 History of the Universe, Epoch of Reionization and Ices Explorer (SPHEREx), which is
