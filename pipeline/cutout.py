@@ -81,13 +81,13 @@ class Cutout:
         return wavelength.at_cutout_pixel(self.header, *self.pixel(ra, dec))[0]
 
 
-def north_up(ra, dec, npix=125):
+def north_up(ra, dec, npix=125, arcsec=PIXEL_ARCSEC):
     """A simple grid centred on (ra, dec), north up, east left."""
     w = WCS(naxis=2)
     w.wcs.ctype = ["RA---TAN", "DEC--TAN"]
     w.wcs.crval = [ra, dec]
     w.wcs.crpix = [(npix + 1) / 2] * 2
-    w.wcs.cdelt = [-PIXEL_ARCSEC / 3600, PIXEL_ARCSEC / 3600]
+    w.wcs.cdelt = [-arcsec / 3600, arcsec / 3600]
     w.wcs.radesys = "ICRS"
     return w, (npix, npix)
 

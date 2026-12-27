@@ -39,14 +39,19 @@ def identify(name):
     return dict(name=re.sub(r"\s*\(.*\)$", "", o["fullname"].strip()) or o["fullname"].strip(), spkid=o["spkid"])
 
 
-def parse(votable, detector):
-    """Rows of a MOST answer for one detector: time, position, brightness."""
+def table(votable):
+    """The images in a MOST answer. It also holds an ephemeris, whose rows have no image."""
     if 'value="ERROR"' in votable:
         raise RuntimeError("MOST reported an error")
+    votable = votable[:votable.find("</TABLE>")] if "</TABLE>" in votable else votable
     fields = re.findall(r'<FIELD[^>]*name="([^"]+)"', votable)
+    return [dict(zip(fields, re.findall(r"<TD>(.*?)</TD>", tr))) for tr in re.findall(r"<TR>(.*?)</TR>", votable, re.S)]
+
+
+def parse(votable, detector):
+    """Rows of a MOST answer for one detector: time, position, brightness."""
     rows = []
-    for tr in re.findall(r"<TR>(.*?)</TR>", votable, re.S):
-        r = dict(zip(fields, re.findall(r"<TD>(.*?)</TD>", tr)))
+    for r in table(votable):
         if r.get("productid") == f"D{detector}":
             rows.append(dict(mjd=(float(r["mjd_start"]) + float(r["mjd_end"])) / 2, date=r["start_date"][:10],
                              ra=float(r["ra_obj"]), dec=float(r["dec_obj"]), mag=float(r["vmag"])))
@@ -96,14 +101,24 @@ def _apart(a, b):
     return np.hypot(((a["ra"] - b["ra"] + 180) % 360 - 180) * np.cos(np.radians(a["dec"])), a["dec"] - b["dec"])
 
 
-def find(name, detector, begin="2025 05 01", end="2026 12 31"):
-    body = identify(name)
+def ask(spkid, begin="2025 05 01", end="2026 12 31"):
+    """MOST's raw answer."""
     for attempt in range(3):  # MOST sometimes fails to reach Horizons; asking again helps
-        r = requests.get(MOST, timeout=60, params={
-            "catalog": "spherex", "input_type": "naifid_input", "obj_naifid": body["spkid"],
-            "obs_begin": begin, "obs_end": end, "output_mode": "VOTable"})
+        try:
+            r = requests.get(MOST, timeout=60, params={
+                "catalog": "spherex", "input_type": "naifid_input", "obj_naifid": spkid,
+                "obs_begin": begin, "obs_end": end, "output_mode": "VOTable"})
+        except (requests.ConnectionError, requests.exceptions.ChunkedEncodingError):
+            if attempt == 2:
+                raise
+            continue
         r.raise_for_status()
         if 'value="ERROR"' not in r.text:
             break
         time.sleep(1 + attempt)
-    return dict(name=body["name"], visits=(slow_visits if name.lower() in PLANETS else visits)(parse(r.text, detector)))
+    return r.text
+
+
+def find(name, detector):
+    body = identify(name)
+    return dict(name=body["name"], visits=(slow_visits if name.lower() in PLANETS else visits)(parse(ask(body["spkid"]), detector)))

@@ -1,5 +1,8 @@
 """Search IRSA for SPHEREx images and download small cutouts (cached on disk)."""
+import math
+import os
 import re
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -34,6 +37,15 @@ def cutout_path(url, ra, dec, size):
     return CUTOUTS / f"{url.rsplit('/', 1)[-1][:-5]}_{ra:.4f}_{dec:+.4f}_{size:g}.fits"
 
 
+def have(url, ra, dec, margin=0.02):
+    """A cutout already on disk that shows this place with `margin` degrees to spare, or None."""
+    for path in CUTOUTS.glob(url.rsplit("/", 1)[-1][:-5] + "_*.fits"):
+        r, d, size = (float(v) for v in path.stem.rsplit("_", 3)[1:])
+        room = size / 2 - margin
+        if abs(d - dec) <= room and abs((r - ra + 180) % 360 - 180) * math.cos(math.radians(dec)) <= room:
+            return path
+
+
 def fetch(url, ra, dec, size, timeout=60):
     """Bytes of a cutout's IMAGE, FLAGS, VARIANCE and ZODI layers.
 
@@ -58,7 +70,16 @@ def download(url, ra, dec, size):
     path = cutout_path(url, ra, dec, size)
     if path.exists():
         return path
-    content = fetch(url, ra, dec, size)
+    if os.environ.get("WANDERER_NO_DOWNLOADS"):  # for testing without using more of NASA's bandwidth
+        raise RuntimeError("downloads are switched off")
+    for attempt in range(3):  # NASA's server sometimes drops a connection halfway
+        try:
+            content = fetch(url, ra, dec, size)
+            break
+        except (requests.ConnectionError, requests.Timeout, requests.exceptions.ChunkedEncodingError):
+            if attempt == 2:
+                raise
+            time.sleep(1 + attempt)
     CUTOUTS.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".part")
     tmp.write_bytes(content)
