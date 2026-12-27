@@ -22,6 +22,7 @@ import numpy as np
 from astropy.time import Time
 
 from pipeline import catalog, gaia, irsa, most, wavelength
+from pipeline.facts import annotate
 from pipeline.cutout import PIXEL_ARCSEC, Cutout, align, flag_bits, north_up
 
 ROOT = Path(__file__).parent.parent
@@ -118,10 +119,10 @@ def stars(q):
 
 
 def find(q):
-    """Visits in which SPHEREx photographed a named asteroid at least five times."""
+    """Visits in which SPHEREx photographed a named asteroid or planet often enough to follow it."""
     name = q.get("name", [""])[0].strip()
     if not re.fullmatch(r"[\w .'/()-]{1,40}", name):
-        raise BadRequest("Type an asteroid name or number, such as Juno or 704.")
+        raise BadRequest("Type a name or number, such as Juno, 704 or Neptune.")
     return most.find(name, catalog.DETECTOR)
 
 
@@ -139,19 +140,24 @@ def visits(q):
 def track(q):
     """Find and number everything in one visit. Slow the first time, then remembered."""
     ra, dec, at = round(number(q, "ra", 0, 360), 5), round(number(q, "dec", -90, 90), 5), round(number(q, "at", 60000, 70000), 4)
-    key = f"{ra:.5f}_{dec:+.5f}_{at:.4f}"
+    slow = q.get("slow") == ["1"]  # planets: several days of images instead of one visit
+    size = most.SLOW_SIZE if slow else most.SIZE
+    key = f"{ra:.5f}_{dec:+.5f}_{at:.4f}" + ("_slow" if slow else "")
     done = LIVE / key / "catalog.json"
     with TRACK_SLOT:
         if not done.exists():
-            pairs = catalog.pairs_for(ra, dec, at)
-            catalog.build(pairs, catalog.fetch(pairs, ra, dec, most.SIZE), ra, dec, most.SIZE, LIVE / key)
-    return dict(json.loads(done.read_text()), folder=f"live/{key}/")
+            pairs = catalog.pairs_for(ra, dec, at, slow)
+            catalog.build(pairs, catalog.fetch(pairs, ra, dec, size), ra, dec, size, LIVE / key, slow=slow)
+        result = json.loads(done.read_text())
+        if result.get("facts_missing", True):  # made before facts existed, or a service was down
+            done.write_text(json.dumps(annotate(result), ensure_ascii=False))
+    return dict(result, folder=f"live/{key}/")
 
 
 class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
         url = urlparse(self.path)
-        if m := re.fullmatch(r"/live/([\d.+_-]+)/(\d\d-(?:image|difference)\.png)", url.path):
+        if m := re.fullmatch(r"/live/([\d.+_-]+(?:_slow)?)/(\d\d-(?:image|difference)\.png)", url.path):
             file = LIVE / m[1] / m[2]
             return self.reply(200, file.read_bytes(), "image/png") if file.is_file() else self.reply_json(404, dict(error="no such picture"))
         if not url.path.startswith("/api/"):

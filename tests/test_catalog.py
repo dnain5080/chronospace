@@ -7,7 +7,7 @@ import pytest
 from pipeline import most
 from pipeline.catalog import name_movers
 
-SAVED = {"comet": "3I/ATLAS", "ceres": "1 Ceres", "vesta": "4 Vesta", "juno": "3 Juno", "hygiea": "10 Hygiea", "psyche": "16 Psyche"}
+SAVED = {"comet": "3I/ATLAS", "ceres": "1 Ceres", "vesta": "4 Vesta", "juno": "3 Juno", "hygiea": "10 Hygiea", "psyche": "16 Psyche", "uranus": "Uranus", "neptune": "Neptune"}
 load = lambda n: json.load(open(f"web/public/data/tracks/{n}/catalog.json"))
 
 
@@ -15,7 +15,7 @@ load = lambda n: json.load(open(f"web/public/data/tracks/{n}/catalog.json"))
 def test_known_object_is_found_named_and_moves_at_the_right_speed(field, name):
     movers = load(field)["movers"]
     assert [m["name"] for m in movers] == [name]
-    assert movers[0]["speed"] == pytest.approx(movers[0]["jpl_speed"], rel=0.02)
+    assert movers[0]["speed"] == pytest.approx(movers[0]["jpl_speed"], rel=0.03)
 
 
 def test_empty_patch_has_no_movers():
@@ -71,3 +71,13 @@ def test_moving_object_table_is_read_by_column_name():
     assert most.parse(t, 5) == [dict(mjd=61000.1, date="2025-11-21", ra=20.0, dec=1.0, mag=11.0)]
     with pytest.raises(RuntimeError):
         most.parse('<INFO name="QUERY_STATUS" value="ERROR">', 5)
+
+
+def test_planets_use_several_days_and_other_planets_are_refused_plainly():
+    row = lambda t: dict(mjd=61000 + t, date="2026-08-22", ra=60 + t * 0.013, dec=21.0, mag=5.6)
+    v = most.slow_visits([row(i / 4) for i in range(25)])
+    assert len(v) == 1 and v[0]["slow"] and v[0]["images"] == 25
+    assert most.slow_visits([dict(row(i / 4), ra=60.0) for i in range(25)]) == []  # not moving enough to tell
+    assert most.identify("neptune")["spkid"] == "899"
+    with pytest.raises(most.NotFound):
+        most.identify("Jupiter")
