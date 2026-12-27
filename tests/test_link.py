@@ -1,8 +1,4 @@
-"""Tests for YOUR function in pipeline/link.py. All positions are real measurements.
-
-Run:  .venv/bin/python -m pytest tests/test_link.py -q
-They fail until you write the function. Work through them from top to bottom.
-"""
+"""Tests for pipeline/link.py. All positions are real measurements."""
 import json
 
 import numpy as np

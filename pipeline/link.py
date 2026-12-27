@@ -1,4 +1,4 @@
-"""YOUR TURN: link detections from different images into moving-object tracks.
+"""Link detections from different images into moving-object tracks.
 
 THE IDEA
 The detector gives a list of dots. Each dot has a time and a position. Most are
@@ -28,30 +28,37 @@ RULES
   2. A dot can be in only one track.
   3. Tracks with the most dots come first.
   4. The input may be in any order, and may be empty.
-
-HINTS
-  1. Two dots from different images define a line. Speed east is
-     (east[j] - east[i]) / (hours[j] - hours[i]), and the same for north.
-     Total speed is np.hypot(speed_east, speed_north).
-  2. Try every pair (i, j) with hours[j] > hours[i]. There are only a few dozen
-     dots, so two simple for-loops are fast enough.
-  3. For one line, predict where the object is at every dot's time:
-         predicted_east = east[i] + speed_east * (hours - hours[i])
-     numpy does this for all dots at once. Then get each dot's distance from
-     its prediction with np.hypot.
-  4. Pairs only minutes apart give a poor speed, because a small position error
-     becomes a big speed error. You do not need to handle that: a pair from
-     far-apart images will find the same track with a better line.
-  5. Collect every candidate track, sort by length (longest first, then by
-     smallest average distance), and accept each one whose dots are all unused.
-
-CHECK YOUR WORK
-  .venv/bin/python -m pytest tests/test_link.py -q
-  .venv/bin/python -m pipeline.phase2_tracks
 """
 import numpy as np
 
 
 def link_detections(hours, east, north, image,
                     min_images=5, tolerance=6.0, min_speed=20.0, max_speed=1000.0):
-    raise NotImplementedError("Your turn! Replace this line. The guide is at the top of pipeline/link.py")
+    hours, east, north, image = map(np.asarray, (hours, east, north, image))
+    candidates = {}  # track (tuple of dot numbers) -> average distance from its line
+    for i in range(len(hours)):
+        for j in range(len(hours)):
+            dt = hours[j] - hours[i]
+            if dt <= 0 or image[i] == image[j]:
+                continue
+            # Two dots define a line with a speed.
+            speed_east = (east[j] - east[i]) / dt
+            speed_north = (north[j] - north[i]) / dt
+            if not min_speed <= np.hypot(speed_east, speed_north) <= max_speed:
+                continue
+            # How far is every dot from where that line says it should be?
+            gap = np.hypot(east[i] + speed_east * (hours - hours[i]) - east,
+                           north[i] + speed_north * (hours - hours[i]) - north)
+            closest = {}  # image -> its dot nearest the line
+            for k in np.flatnonzero(gap <= tolerance):
+                if image[k] not in closest or gap[k] < gap[closest[image[k]]]:
+                    closest[image[k]] = k
+            if len(closest) >= min_images:
+                track = tuple(sorted((int(k) for k in closest.values()), key=lambda k: hours[k]))
+                candidates[track] = min(candidates.get(track, np.inf), gap[list(track)].mean())
+    tracks, used = [], set()
+    for track in sorted(candidates, key=lambda t: (-len(t), candidates[t])):
+        if not used & set(track):
+            tracks.append(list(track))
+            used |= set(track)
+    return tracks
