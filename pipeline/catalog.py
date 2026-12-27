@@ -10,6 +10,7 @@ catalogue says so and why; it never fills in a sighting.
 Finding comes first and uses only the pixels. Names from JPL are added afterwards.
 """
 import json
+import os
 import re
 import sys
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
@@ -34,6 +35,8 @@ from pipeline.measure import centroid
 from pipeline.most import SLOW_DAYS, SLOW_SIZE, NotFound
 from pipeline.track import fit_track
 
+# A web host may not allow helper processes, so threads do the work there.
+Workers = ThreadPoolExecutor if os.environ.get("WANDERER_HOSTED") else ProcessPoolExecutor
 MIN_SPEED, MIN_IMAGES = 5.0, 5    # arcsec/hour, images: the values tested in Phase 3
 FAINT = 3.0                       # a known track may be picked up again at this signal-to-noise
 STAR_SNR = 8.0                    # in all images added together
@@ -257,7 +260,7 @@ def build(pairs, files, ra, dec, size, out, names=True, slow=False):
     grid.pixel_shape = shape
     first, last = pairs[0]["science"]["mjd_mid"], pairs[-1]["science"]["mjd_mid"]
     middle = (first + last) / 2 if slow else pairs[len(pairs) // 2]["science"]["mjd_mid"]
-    with ThreadPoolExecutor(1) as side, ThreadPoolExecutor(2) as facts, ProcessPoolExecutor(4) as pool:
+    with ThreadPoolExecutor(1) as side, ThreadPoolExecutor(2) as facts, Workers(4) as pool:
         if names:  # fetched now and kept on disk, so adding facts at the end is quick
             for ask in (gaia_details, ned):
                 facts.submit(ask, ra, dec, round(size * 0.75, 4))

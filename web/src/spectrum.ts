@@ -9,13 +9,27 @@ export interface Reading { id: string; band: number; um: number; width: number; 
 interface Published { band: string; survey: string; um: number; mjy: number }
 export interface Target {
   key: string; name: string | null; moving: boolean; ra?: number; dec?: number; called?: string | null; type?: string | null
-  star: { source: string; pmra: number; pmdec: number } | null; published?: Published[] | null; images: Shot[]
+  star: { source: string; ra: number; dec: number; pmra: number; pmdec: number; epoch: number } | null; published?: Published[] | null; images: Shot[]
 }
 export interface Point { shot: Shot; r: Reading }
 
 const PARALLEL = 5
 const MB = 0.055 // one 3-arcminute cutout
 const TYPES: Record<string, string> = { 'BrownD*': 'brown dwarf', Mira: 'pulsating red giant', 'BYDraV*': 'variable red dwarf', RedSG: 'red supergiant', 'HighPM*': 'fast-moving star', Star: 'star', '*': 'star', 'PM*': 'fast-moving star', Galaxy: 'galaxy', G: 'galaxy', Seyfert2: 'active galaxy', Seyfert1: 'active galaxy', AGN: 'active galaxy', QSO: 'quasar', PN: 'planetary nebula', Planet: 'planet of another star', 'WD*': 'white dwarf' }
+
+/** Everything the server needs to measure one image. It remembers nothing between requests. */
+export function measureQuery(t: Target, s: Shot): string {
+  const q = new URLSearchParams({ url: s.url, ra: `${s.ra}`, dec: `${s.dec}`, mjd: `${s.mjd}` })
+  if (!t.moving) { q.set('ra0', `${t.ra}`); q.set('dec0', `${t.dec}`) }
+  if (t.star) q.set('itself', t.star.source)
+  return q.toString()
+}
+
+function place(t: Target): string {
+  const q = new URLSearchParams({ ra: `${t.ra}`, dec: `${t.dec}` }), s = t.star
+  if (s) for (const [k, v] of Object.entries({ star_ra: s.ra, star_dec: s.dec, pmra: s.pmra, pmdec: s.pmdec, epoch: s.epoch })) q.set(k, `${v}`)
+  return q.toString()
+}
 
 /** At most `per` images for each wavelength step, spread evenly through time. */
 export function choose(shots: Shot[], per: number): Shot[] {
@@ -140,7 +154,7 @@ export class SpectrumPage {
       this.target = t
       this.root.dataset.state = 'ready'
       this.describe(t)
-      void api(`published?key=${encodeURIComponent(t.key)}`, signal).then((r) => r.json()).then((j: { published: Published[] }) => { t.published = j.published }).catch(() => { t.published = null })
+      if (!t.moving) void api(`published?${place(t)}`, signal).then((r) => r.json()).then((j: { published: Published[] }) => { t.published = j.published }).catch(() => { t.published = null })
         .then(() => { if (this.target === t) this.render() })
       await this.measure(1)
     } catch (e) {
@@ -203,7 +217,7 @@ export class SpectrumPage {
     await Promise.all(Array.from({ length: PARALLEL }, async () => {
       for (let s = queue.shift(); s && !signal.aborted; s = queue.shift()) {
         try {
-          const r = (await (await api(`flux?key=${encodeURIComponent(t.key)}&id=${s.id}&band=${s.band}`, signal)).json()) as Reading
+          const r = (await (await api(`flux?${measureQuery(t, s)}`, signal)).json()) as Reading
           if (signal.aborted) return
           this.asked.add(`${s.band}/${s.id}`)
           this.points.push({ shot: s, r: { ...r, um: r.um ?? s.um } })

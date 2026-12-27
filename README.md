@@ -29,7 +29,7 @@ simulated or placeholder data, and it has not discovered anything new.
 You need Python 3.12 and Node 22.
 
     python3.12 -m venv .venv
-    .venv/bin/pip install -r requirements.txt
+    .venv/bin/pip install -r requirements-dev.txt
     cd web && npm ci && npm run build && cd ..
     .venv/bin/python -m server
 
@@ -46,6 +46,12 @@ archive search returned.
 If the project is on an iCloud-synced Desktop, iCloud can rename files while they are being
 rebuilt. The built site goes in `web/dist.nosync` to avoid this, but moving the project to
 a folder that is not synced is safer.
+
+## Put it online
+
+`vercel.json` and `api/index.py` run the site on Vercel: the pages are plain files, and the Python
+server answers `/api/` requests. No request relies on an earlier one, because each can reach a different
+machine. Finished answers are kept for up to 30 days, so NASA's archive is asked less often.
 
 ## Test it
 

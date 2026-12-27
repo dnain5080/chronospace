@@ -17,16 +17,21 @@ const PARALLEL = 5
 
 export class Problem extends Error {}
 
+/** What to tell the visitor depends on whether this is their own copy or the public site. */
+const noAnswer = () => /^(localhost|127\.0\.0\.1)$/.test(location.hostname)
+  ? 'The search server is not running. Start it with “.venv/bin/python -m server” in the wanderer folder, then try again.'
+  : 'The server did not answer in time. NASA’s archive may be slow. Try again in a minute.'
+
 export async function api(path: string, signal: AbortSignal): Promise<Response> {
   let r: Response
   try { r = await fetch(`api/${path}`, { signal }) } catch (e) {
     if (signal.aborted) throw e
-    throw new Problem('The search server is not running. Start it with “.venv/bin/python -m server” in the wanderer folder, then try again.')
+    throw new Problem(noAnswer())
   }
   const kind = r.headers.get('content-type') ?? ''
   if (r.ok && !kind.includes('html')) return r
   if (kind.includes('json')) throw new Problem(((await r.json()) as { error: string }).error)
-  throw new Problem('The search server is not running. Start it with “.venv/bin/python -m server” in the wanderer folder, then try again.')
+  throw new Problem(noAnswer())
 }
 
 /** The main tool: any patch of sky, played as a short film. */

@@ -20,12 +20,13 @@ from astropy import units as u
 from astropy.cosmology import Planck18
 from astropy.table import Table
 
+from pipeline.store import RAW
 from pipeline import gaia
 from pipeline.cutout import PIXEL_ARCSEC
 from pipeline.detect import offsets
 from pipeline.horizons import ephemeris
 
-NED_CACHE, SBDB_CACHE = Path("data/raw/ned"), Path("data/raw/sbdb")
+NED_CACHE, SBDB_CACHE = RAW / "ned", RAW / "sbdb"
 AU_KM, LIGHT_MIN_PER_AU, MOON_KM, SUN_C = 149_597_870.7, 8.3168, 3474.8, 5500
 GM_SUN = 1.32712440018e11   # km^3/s^2
 MATCH = PIXEL_ARCSEC        # a catalogue entry must be within one pixel

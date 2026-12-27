@@ -11,7 +11,7 @@ export interface Fixed extends Thing, Spot { snr: number; type?: 'star' | 'galax
 export interface Catalog {
   ra: number; dec: number; size: number; pixels: number; arcsec_per_pixel: number; naming: string; enough_images: boolean; single_detections: number
   images: { time_utc: string; mjd: number; obs_id: string; um: number; source_url: string; image: string; difference: string }[]
-  movers: Mover[]; fixed: Fixed[]; known_not_found: { name: string; mag: number | null }[]; folder?: string; slow?: boolean; facts_missing?: string
+  movers: Mover[]; fixed: Fixed[]; known_not_found: { name: string; mag: number | null }[]; folder?: string; pictures?: Record<string, string>; slow?: boolean; facts_missing?: string
 }
 interface Visit { ra: number; dec: number; at: number; images: number; date: string; hours: number; mag: number | null; slow?: boolean }
 
@@ -124,7 +124,7 @@ export class TrackPage {
         data = await getJson<Catalog>(`${folder}catalog.json`)
       }
       const load = (name: string) => new Promise<HTMLImageElement>((ok, no) => {
-        const im = new Image(); im.onload = () => ok(im); im.onerror = () => no(new Problem('A picture could not be loaded. Open the patch again.')); im.src = folder + name
+        const im = new Image(); im.onload = () => ok(im); im.onerror = () => no(new Problem('A picture could not be loaded. Open the patch again.')); im.src = data.pictures?.[name] ?? folder + name
       })
       const [image, difference] = await Promise.all((['image', 'difference'] as const).map((k) => Promise.all(data.images.map((i) => load(i[k])))))
       try { this.photos = (await getJson<Wonders>('data/wonders.json')).bodies } catch { /* the cards work without photos */ }

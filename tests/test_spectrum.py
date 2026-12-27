@@ -166,3 +166,26 @@ def test_a_dropped_download_is_tried_again(tmp_path, monkeypatch):
     monkeypatch.setattr(irsa.time, "sleep", lambda s: None)
     monkeypatch.delenv("WANDERER_NO_DOWNLOADS", raising=False)
     assert irsa.download("https://irsa/level2_x.fits", 1.0, 2.0, 0.05).read_bytes() == b"SIMPLE"
+
+
+def test_only_real_spherex_addresses_are_fetched():
+    good = "https://irsa.ipac.caltech.edu/ibe/data/spherex/qr3/level2/2026W46_2A/l2b-v27-2026-320/1/level2_2026W46_2A_0313_1D1_spx_l2b-v27-2026-320.fits"
+    m = irsa.IMAGE_URL.fullmatch(good)
+    assert (m[1], m[2]) == ("2026W46_2A_0313_1", "1")
+    for bad in ("http://localhost/x.fits", good.replace("irsa.ipac.caltech.edu", "evil.example"), good.replace("/1/", "/../"), good + "?x=1",
+                good.replace("https://", "https://evil@"), good.replace("irsa.", "irsa-"), ""):
+        assert not irsa.IMAGE_URL.fullmatch(bad)
+
+
+def test_tidy_removes_the_oldest_files_only_when_over_the_limit(tmp_path):
+    import os
+    from pipeline.store import tidy
+    for n, age in (("old", 5000), ("mid", 3000), ("new", 10)):
+        (tmp_path / n).write_bytes(b"0" * 1_000_000)
+        os.utime(tmp_path / n, (os.path.getmtime(tmp_path / n) - age,) * 2)
+    tidy(3, tmp_path)
+    assert len(list(tmp_path.iterdir())) == 3
+    tidy(2, tmp_path)
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["mid", "new"]
+    tidy(0, tmp_path)
+    assert [p.name for p in tmp_path.iterdir()] == ["new"]  # may still be in use

@@ -4,15 +4,17 @@ import os
 import re
 import time
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 
 import astropy.units as u
 import requests
 from astropy.coordinates import SkyCoord
 from astroquery.ipac.irsa import Irsa
 
+from pipeline.store import RAW
+
 COLLECTIONS = ["spherex_dr1", "spherex_qr3"]
-CUTOUTS = Path(__file__).parent.parent / "data/raw/cutouts"
+CUTOUTS = RAW / "cutouts"
+IMAGE_URL = re.compile(r"https://irsa\.ipac\.caltech\.edu/ibe/data/spherex/\w+/level2/[\w-]+/[\w-]+/\d/level2_(\w+?)D([1-6])_spx_[\w-]+\.fits")
 
 
 def search(ra, dec, detector=None):

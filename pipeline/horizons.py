@@ -12,8 +12,10 @@ from pathlib import Path
 import numpy as np
 from astroquery.jplhorizons import Horizons
 
+from pipeline.store import RAW
+
 SPHEREX = "500@-163182"
-CACHE = Path(__file__).parent.parent / "data/raw/horizons"
+CACHE = RAW / "horizons"
 CHUNK = 40  # times per request, to keep the URL short
 
 

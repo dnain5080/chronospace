@@ -5,9 +5,9 @@ from astropy.coordinates import SkyCoord
 from astropy.table import Table
 from astroquery.ipac.irsa import Irsa
 
-from pathlib import Path
+from pipeline.store import RAW
 
-CACHE = Path(__file__).parent.parent / "data/raw/gaia"
+CACHE = RAW / "gaia"
 
 
 def stars(ra, dec, radius_deg):

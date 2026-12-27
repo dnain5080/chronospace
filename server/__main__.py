@@ -3,11 +3,16 @@
 Run:  .venv/bin/python -m server          then open http://127.0.0.1:8787
 
 It exists because IRSA does not let web pages read its data directly. It only
-ever fetches images that its own IRSA search returned, never an address sent by
-the browser, and listens only on this computer.
+ever fetches from NASA's archives: an image address sent by the browser must match
+IRSA's SPHEREx folder exactly. Run this way it listens only on this computer.
+
+On a web host (api/index.py) each request can reach a different copy of this
+server, so no answer may depend on an earlier request.
 """
+import base64
 import json
 import math
+import os
 import re
 import sys
 import threading
@@ -25,14 +30,20 @@ from astropy.time import Time
 from pipeline import catalog, gaia, irsa, most, names, spectrum, spot, wavelength, wise
 from pipeline.facts import annotate
 from pipeline.cutout import PIXEL_ARCSEC, Cutout, align, flag_bits, north_up
+from pipeline.store import RAW, tidy
 
 ROOT = Path(__file__).parent.parent
 SITE = ROOT / "web/dist.nosync"
-LIVE = ROOT / "data/raw/live"         # catalogues made for visitors
+LIVE = RAW / "live"         # catalogues made for visitors
 SIZES = (0.05, 0.1, 0.15, 0.25)     # degrees
 IRSA_SLOTS = threading.Semaphore(6)  # be polite: at most 6 downloads at once
 TRACK_SLOT = threading.Semaphore(1)   # finding movers keeps four processor cores busy
-_searches, _targets, _answers, _lock = OrderedDict(), OrderedDict(), {}, threading.Lock()
+_searches, _answers, _lock = OrderedDict(), OrderedDict(), threading.Lock()
+HOSTED = bool(os.environ.get("WANDERER_HOSTED"))
+HOUR = 3600
+# Hosted: how long the host may repeat an answer to other visitors, so NASA is asked less often.
+REMEMBER = {"/api/frame": 720 * HOUR, "/api/before": 720 * HOUR, "/api/flux": 720 * HOUR, "/api/stars": 720 * HOUR, "/api/published": 720 * HOUR,
+            "/api/search": 6 * HOUR, "/api/target": 6 * HOUR, "/api/find": 6 * HOUR, "/api/visits": 6 * HOUR, "/api/name": 24 * HOUR, "/api/track": 24 * HOUR}
 
 
 class BadRequest(Exception):
@@ -144,7 +155,7 @@ def target(q):
     asked = typed_name(q).lower() if "name" in q else (number(q, "ra", 0, 360), number(q, "dec", -90, 90))
     with _lock:
         made, answer = _answers.get(asked, (0, None))
-        if answer and answer["key"] in _targets and time.time() - made < 86400:
+        if answer and time.time() - made < 86400:
             return answer
     if "name" in q:
         p = names.place(typed_name(q))
@@ -161,40 +172,35 @@ def target(q):
     for i in images:
         i["step"] = spectrum.step_of(i["band"], i["um"])
     key = p["name"] if p["moving"] else f"{p['ra']:.5f}_{p['dec']:+.5f}"
-    with _lock:
-        _targets[key] = (p, {(i["id"], i["band"]): i for i in images})
-        while len(_targets) > 20:
-            old = _targets.popitem(last=False)[0]
-            for a in [a for a, v in _answers.items() if v[1]["key"] == old]:
-                del _answers[a]
     show = ("id", "band", "um", "mjd", "ra", "dec", "release", "visit", "step", "url", "sun_au", "earth_au", "phase")
     answer = dict(p, key=key, images=[{k: i[k] for k in show if k in i} for i in images])
     with _lock:
         _answers[asked] = (time.time(), answer)
+        while len(_answers) > 20:
+            _answers.popitem(last=False)
     return answer
 
 
 def published(q):
     """The same star's brightness in 2MASS and WISE. Asked separately, because it is the slowest part."""
-    with _lock:
-        found = _targets.get(q.get("key", [""])[0])
-    if not found:
-        raise BadRequest("Look the object up again; the server no longer remembers it.")
-    p = found[0]
-    return dict(published=[] if p["moving"] else spectrum.published(p["star"], p["ra"], p["dec"]))
+    ra, dec = number(q, "ra", 0, 360), number(q, "dec", -90, 90)
+    star = None
+    if "epoch" in q:  # where its catalogue saw it, and how it moves
+        star = dict(ra=number(q, "star_ra", 0, 360), dec=number(q, "star_dec", -90, 90), pmra=number(q, "pmra", -2e4, 2e4),
+                    pmdec=number(q, "pmdec", -2e4, 2e4), epoch=number(q, "epoch", 40000, 70000))
+    return dict(published=spectrum.published(star, ra, dec))
 
 
 def flux(q):
     """The target's brightness in one image from the list `target` gave."""
-    with _lock:
-        found = _targets.get(q.get("key", [""])[0])
-    image = found and found[1].get((q.get("id", [""])[0], int(number(q, "band", 1, 6))))
-    if not image:
-        raise BadRequest("Look the object up again; the server no longer remembers it.")
-    star = found[0]["star"]
-    centre = None if found[0]["moving"] else (round(found[0]["ra"], 4), round(found[0]["dec"], 4))
+    url = q.get("url", [""])[0]
+    m = irsa.IMAGE_URL.fullmatch(url)
+    if not m:
+        raise BadRequest("That is not a SPHEREx image in NASA's archive.")
+    image = dict(id=m[1], band=int(m[2]), url=url, ra=number(q, "ra", 0, 360), dec=number(q, "dec", -90, 90), mjd=number(q, "mjd", 60000, 70000))
+    centre = (round(number(q, "ra0", 0, 360), 4), round(number(q, "dec0", -90, 90), 4)) if "ra0" in q else None
     with IRSA_SLOTS:
-        return spectrum.flux(image, star and star["source"], centre)
+        return spectrum.flux(image, q.get("itself", [None])[0], centre)
 
 
 def before(q):
@@ -238,18 +244,29 @@ def track(q):
         result = json.loads(done.read_text())
         if result.get("facts_missing", True):  # made before facts existed, or a service was down
             done.write_text(json.dumps(annotate(result), ensure_ascii=False))
+    if HOSTED:  # the next request may reach a server without these files, so the pictures go along
+        read = lambda n: "data:image/png;base64," + base64.b64encode((LIVE / key / n).read_bytes()).decode()
+        return dict(result, folder="", pictures={i[k]: read(i[k]) for i in result["images"] for k in ("image", "difference")})
     return dict(result, folder=f"live/{key}/")
+
+
+def unfinished(answer):
+    """True if a service was down while this was made, so it must not be repeated to others."""
+    return bool(answer.get("facts_missing") or answer.get("silent") or str(answer.get("naming", "ok")) != "ok")
 
 
 class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
         url = urlparse(self.path)
+        q = parse_qs(url.query)
+        if HOSTED and url.path in ("/api/index", "/api/index.py"):  # the host may pass the request on under this name
+            url = url._replace(path="/api/" + q.get("route", [""])[0])
         if m := re.fullmatch(r"/live/([\d.+_-]+(?:_slow)?)/(\d\d-(?:image|difference)\.png)", url.path):
             file = LIVE / m[1] / m[2]
             return self.reply(200, file.read_bytes(), "image/png") if file.is_file() else self.reply_json(404, dict(error="no such picture"))
         if not url.path.startswith("/api/"):
-            return super().do_GET()
-        q = parse_qs(url.query)
+            return self.reply_json(404, dict(error="unknown request")) if HOSTED else super().do_GET()
+        self.remember = REMEMBER.get(url.path, 0) if HOSTED else 0
         try:
             if url.path in ("/api/frame", "/api/before"):
                 meta, body = (frame if url.path == "/api/frame" else before)(q)
@@ -258,7 +275,10 @@ class Handler(SimpleHTTPRequestHandler):
                        "/api/check": check}.get(url.path)
             if handler is None:
                 return self.reply_json(404, dict(error="unknown request"))
-            self.reply_json(200, handler(q))
+            answer = handler(q)
+            if unfinished(answer):
+                self.remember = 0
+            self.reply_json(200, answer)
         except (BadRequest, most.NotFound) as e:
             self.reply_json(400, dict(error=str(e)))
         except (BrokenPipeError, ConnectionResetError):
@@ -266,6 +286,9 @@ class Handler(SimpleHTTPRequestHandler):
         except Exception as e:
             traceback.print_exc()
             self.reply_json(502, dict(error=f"NASA's archive did not return usable data ({type(e).__name__})"))
+        finally:
+            if HOSTED:
+                tidy(300)
 
     def reply_json(self, code, data):
         self.reply(code, json.dumps(data).encode(), "application/json")
@@ -274,6 +297,8 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(body)))
+        if code == 200 and getattr(self, "remember", 0):
+            self.send_header("CDN-Cache-Control", f"public, max-age={self.remember}")
         if meta:
             self.send_header("X-Frame-Info", meta)
         self.end_headers()
