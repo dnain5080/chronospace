@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { positionAt } from '../src/ephemeris'
 import { centreFlux, median, stack, subtract } from '../src/pixels'
 import { dateTime, parseDec, parseRa, toPixel } from '../src/sky'
+import { compass, isSeen, toCsv } from '../src/track'
 
 const read = (f: string) => JSON.parse(readFileSync(new URL(`../public/data/${f}`, import.meta.url), 'utf8'))
 
@@ -74,5 +75,22 @@ describe('pixels', () => {
     expect(centreFlux(im, 11, 6.15)).toBeCloseTo(13 * (6.15 / 206264.806) ** 2 * 1e9, 8)
     im[60] = N
     expect(centreFlux(im, 11, 6.15)).toBeNull()
+  })
+})
+
+describe('object IDs', () => {
+  for (const f of ['comet', 'ceres', 'vesta', 'juno', 'hygiea', 'psyche', 'control']) it(`put ${f} at the pixel its sky position says, and never list a position that was not measured`, () => {
+    const c = read(`tracks/${f}/catalog.json`)
+    for (const o of [...c.movers, ...c.fixed]) for (const s of o.track) if (s) {
+      const p = toPixel(s.ra, s.dec, c.ra, c.dec, c.pixels, c.arcsec_per_pixel)
+      expect(Math.hypot(p.x - s.x, p.y - s.y)).toBeLessThan(0.05)
+    }
+    const rows = toCsv(c).split('\n').slice(1).map((r) => r.split(','))
+    expect(rows.length).toBe((c.movers.length + c.fixed.length) * c.images.length)
+    for (const r of rows) expect(r[6] !== '').toBe(['seen', 'faint'].includes(r[5]))
+  })
+  it('names directions and sightings', () => {
+    expect([compass(0), compass(289), compass(350)]).toEqual(['north', 'west', 'north'])
+    expect(isSeen(null)).toBe(false)
   })
 })

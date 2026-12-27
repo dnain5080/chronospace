@@ -4,7 +4,7 @@ import { dateTime, shortDate, toPixel } from './sky'
 
 interface Listed { id: string; time_utc: string; mjd: number; um: number; collection: string; source_url: string }
 interface Found { ra: number; dec: number; size: number; band: number; pixels: number; arcsec_per_pixel: number; images: Listed[] }
-interface Info { id: string; um: number; width_um: number; astrometry_ok: boolean; masked_fraction: number; flags: Record<string, number>; time_utc: string; mjd: number }
+interface Info { id: string; um: number; width_um: number; astrometry_ok: boolean; too_bright: boolean; masked_fraction: number; flags: Record<string, number>; time_utc: string; mjd: number }
 interface Frame { listed: Listed; info: Info; data: Float32Array }
 interface Visit { frames: Frame[]; data: Float32Array; mjd: number; label: string }
 interface Stars { epoch: number; stars: number[][] }
@@ -13,18 +13,18 @@ export interface Query { ra: number; dec: number; size: number; band: number }
 const VISIT_GAP_DAYS = 20
 const PARALLEL = 5
 
-class Problem extends Error {}
+export class Problem extends Error {}
 
-async function api(path: string, signal: AbortSignal): Promise<Response> {
+export async function api(path: string, signal: AbortSignal): Promise<Response> {
   let r: Response
   try { r = await fetch(`api/${path}`, { signal }) } catch (e) {
     if (signal.aborted) throw e
-    throw new Problem('The search server is not running. Start it with “.venv/bin/python -m server” in the wanderer folder, then search again.')
+    throw new Problem('The search server is not running. Start it with “.venv/bin/python -m server” in the wanderer folder, then try again.')
   }
   const kind = r.headers.get('content-type') ?? ''
   if (r.ok && !kind.includes('html')) return r
   if (kind.includes('json')) throw new Problem(((await r.json()) as { error: string }).error)
-  throw new Problem('The search server is not running. Start it with “.venv/bin/python -m server” in the wanderer folder, then search again.')
+  throw new Problem('The search server is not running. Start it with “.venv/bin/python -m server” in the wanderer folder, then try again.')
 }
 
 /** The main tool: any patch of sky, played as a short film. */
@@ -225,6 +225,8 @@ export class SearchPage {
       else draw(canvas, image, pixels, -2 * sigma, high * sigma, 2 * sigma)
     } else canvas.getContext('2d')!.clearRect(0, 0, canvas.width, canvas.height)
     $('#s-caption', this.root).textContent = caption
+    const over = this.frames.filter((f) => f.info.too_bright).length
+    $('#s-bright', this.root).textContent = over ? `The object at the centre overloaded the detector in ${over} of ${this.frames.length} images. NASA marks those pixels as unusable, so they are left black.` : ''
     $('#s-facts', this.root).innerHTML = facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${escapeHtml(v)}</dd></div>`).join('')
     const link = $<HTMLAnchorElement>('#s-source', this.root)
     link.hidden = !source

@@ -7,6 +7,7 @@ import { FollowPage } from './follow'
 import { SearchPage, type Query } from './search'
 import { parseDec, parseRa } from './sky'
 import { SolarView } from './solar'
+import { TrackPage } from './track'
 import type { Body, Index, ObjectData } from './types'
 
 /** NASA's five test targets. Positions are for 2026, moved there with Gaia DR3 motions;
@@ -22,7 +23,7 @@ const EXAMPLES: [string, number, number, number][] = [
 const BANDS = ['0.7 to 1.1 µm', '1.1 to 1.7 µm', '1.6 to 2.4 µm', '2.4 to 3.9 µm', '3.8 to 4.4 µm', '4.4 to 5.0 µm']
 const SIZES: [number, string][] = [[0.05, '3 arcmin'], [0.1, '6 arcmin'], [0.15, '9 arcmin'], [0.25, '15 arcmin']]
 
-const pages = { home: $('#home'), search: $('#search'), follow: $('#follow'), how: $('#how') }
+const pages = { home: $('#home'), search: $('#search'), track: $('#track'), follow: $('#follow'), how: $('#how') }
 type Page = keyof typeof pages
 
 function theme(set?: string) {
@@ -61,7 +62,7 @@ const searchUrl = (q: Query) => `?ra=${q.ra}&dec=${q.dec}&size=${q.size}&band=${
 
 function navigate(url: string) { history.pushState(null, '', url); route() }
 
-let search: SearchPage | undefined, follow: FollowPage | undefined, solar: SolarView | undefined, catalog: Index | undefined
+let search: SearchPage | undefined, track: TrackPage | undefined, follow: FollowPage | undefined, solar: SolarView | undefined, catalog: Index | undefined
 
 function show(page: Page) {
   for (const [name, el] of Object.entries(pages)) el.hidden = name !== page
@@ -72,7 +73,8 @@ function show(page: Page) {
   })
   if (page !== 'follow') follow?.close()
   if (page !== 'search') search?.close()
-  document.title = { home: 'Wanderer', search: 'Search the sky, Wanderer', follow: 'Follow an object, Wanderer', how: 'How it works, Wanderer' }[page]
+  if (page !== 'track') track?.close()
+  document.title = { home: 'Wanderer', search: 'Search the sky, Wanderer', track: 'Track what moves, Wanderer', follow: 'Follow an object, Wanderer', how: 'How it works, Wanderer' }[page]
 }
 
 function route() {
@@ -83,6 +85,10 @@ function route() {
     if (!solar || !follow) return
     solar.mount($('#space'), false)
     void follow.open(hash[1] ?? '3i-atlas', hash[2] === undefined ? undefined : Number(hash[2]) - 1 || 0)
+  } else if (hash[0] === 'track') {
+    show('track')
+    track ??= new TrackPage(pages.track, (h) => navigate(`./${h}`))
+    void track.open(hash[1])
   } else if (hash[0] === 'how') { show('how'); scrollTo(0, 0) }
   else if (params.has('ra') || hash[0] === 'search') {
     show('search')

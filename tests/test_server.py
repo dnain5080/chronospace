@@ -56,3 +56,21 @@ def test_static_files_stay_inside_the_site_folder(base):
     assert get(f"{base}/data/index.json")[0] == 200
     assert get(f"{base}/../../requirements.txt")[0] == 404
     assert get(f"{base}/%2e%2e/%2e%2e/requirements.txt")[0] == 404
+
+
+@pytest.mark.parametrize("query", ["track?ra=1&dec=2", "track?ra=1&dec=2&at=nan", "visits?ra=400&dec=0", "find?name=", "find?name=%3Cscript%3E"])
+def test_tracking_refuses_bad_input(base, query, monkeypatch):
+    monkeypatch.setattr(srv.irsa, "search", lambda *a: pytest.fail("should not reach the archive"))
+    monkeypatch.setattr(srv.most, "find", lambda *a: pytest.fail("should not reach JPL"))
+    assert get(f"{base}/api/{query}")[0] == 400
+
+
+def test_a_time_without_a_visit_is_explained(base, monkeypatch):
+    monkeypatch.setattr(srv.irsa, "search", lambda *a: [])
+    code, body = get(f"{base}/api/track?ra=14.5&dec=1&at=61000")
+    assert code == 400 and "no visit" in json.loads(body)["error"]
+
+
+def test_live_pictures_cannot_escape_their_folder(base):
+    for path in ("live/../../../README.md", "live/%2e%2e/00-image.png", "live/x/00-image.png", "live/1_2_3/catalog.json"):
+        assert get(f"{base}/{path}")[0] == 404

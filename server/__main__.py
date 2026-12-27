@@ -8,6 +8,7 @@ the browser, and listens only on this computer.
 """
 import json
 import math
+import re
 import sys
 import threading
 import traceback
@@ -20,13 +21,15 @@ from urllib.parse import parse_qs, urlparse
 import numpy as np
 from astropy.time import Time
 
-from pipeline import gaia, irsa, wavelength
+from pipeline import catalog, gaia, irsa, most, wavelength
 from pipeline.cutout import PIXEL_ARCSEC, Cutout, align, flag_bits, north_up
 
 ROOT = Path(__file__).parent.parent
 SITE = ROOT / "web/dist.nosync"
+LIVE = ROOT / "data/raw/live"         # catalogues made for visitors
 SIZES = (0.05, 0.1, 0.15, 0.25)     # degrees
 IRSA_SLOTS = threading.Semaphore(6)  # be polite: at most 6 downloads at once
+TRACK_SLOT = threading.Semaphore(1)   # finding movers keeps four processor cores busy
 _searches, _lock = OrderedDict(), threading.Lock()
 
 
@@ -92,8 +95,11 @@ def frame(q):
     grid, shape = north_up(ra, dec, int(round(size * 3600 / PIXEL_ARCSEC)))
     image = align(cut, grid, shape)[::-1]  # first row = north
     um, width = wavelength.at_cutout_pixel(cut.header, *cut.pixel(ra, dec))
+    x, y = (round(v) for v in cut.pixel(ra, dec))
+    core = cut.flags[max(0, y - 1):y + 2, max(0, x - 1):x + 2]
     flags = {n: int(((cut.flags >> b) & 1).sum()) for n, b in flag_bits(cut.flag_header).items()}
     meta = dict(id=oid, um=round(um, 4), width_um=round(width, 4), astrometry_ok=cut.finast == 0,
+                too_bright=bool(((core >> flag_bits(cut.flag_header)["OVERFLOW"]) & 1).any()),
                 masked_fraction=round(float(cut.mask.mean()), 4), flags={n: c for n, c in flags.items() if c},
                 time_utc=cut.date[:19] + "Z", mjd=cut.mjd_mid)
     return meta, image.astype("<f4").tobytes()
@@ -111,9 +117,43 @@ def stars(q):
                 stars=[[round(float(v), 7) for v in s] for s in zip(*cols)])
 
 
+def find(q):
+    """Visits in which SPHEREx photographed a named asteroid at least five times."""
+    name = q.get("name", [""])[0].strip()
+    if not re.fullmatch(r"[\w .'/()-]{1,40}", name):
+        raise BadRequest("Type an asteroid name or number, such as Juno or 704.")
+    return most.find(name, catalog.DETECTOR)
+
+
+def visits(q):
+    """Visits to a position with enough images to follow something moving."""
+    ra, dec = number(q, "ra", 0, 360), number(q, "dec", -90, 90)
+    rows = [r for r in images_at(round(ra, 5), round(dec, 5)) if r["detector"] == catalog.DETECTOR
+            and wavelength.estimate(r["detector"], r["region"], ra, dec)]
+    out = [dict(ra=round(ra, 5), dec=round(dec, 5), at=round(v[len(v) // 2]["mjd_mid"], 4), images=min(len(v), catalog.MAX_IMAGES),
+                date=Time(v[0]["mjd_mid"], format="mjd").isot[:10], hours=round((v[-1]["mjd_mid"] - v[0]["mjd_mid"]) * 24, 1), mag=None)
+           for v in catalog.visits(rows) if len(v) >= catalog.MIN_IMAGES]
+    return dict(name=None, visits=sorted(out, key=lambda v: -v["images"]))
+
+
+def track(q):
+    """Find and number everything in one visit. Slow the first time, then remembered."""
+    ra, dec, at = round(number(q, "ra", 0, 360), 5), round(number(q, "dec", -90, 90), 5), round(number(q, "at", 60000, 70000), 4)
+    key = f"{ra:.5f}_{dec:+.5f}_{at:.4f}"
+    done = LIVE / key / "catalog.json"
+    with TRACK_SLOT:
+        if not done.exists():
+            pairs = catalog.pairs_for(ra, dec, at)
+            catalog.build(pairs, catalog.fetch(pairs, ra, dec, most.SIZE), ra, dec, most.SIZE, LIVE / key)
+    return dict(json.loads(done.read_text()), folder=f"live/{key}/")
+
+
 class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
         url = urlparse(self.path)
+        if m := re.fullmatch(r"/live/([\d.+_-]+)/(\d\d-(?:image|difference)\.png)", url.path):
+            file = LIVE / m[1] / m[2]
+            return self.reply(200, file.read_bytes(), "image/png") if file.is_file() else self.reply_json(404, dict(error="no such picture"))
         if not url.path.startswith("/api/"):
             return super().do_GET()
         q = parse_qs(url.query)
@@ -121,11 +161,11 @@ class Handler(SimpleHTTPRequestHandler):
             if url.path == "/api/frame":
                 meta, body = frame(q)
                 return self.reply(200, body, "application/octet-stream", json.dumps(meta))
-            handler = {"/api/search": search, "/api/stars": stars}.get(url.path)
+            handler = {"/api/search": search, "/api/stars": stars, "/api/find": find, "/api/visits": visits, "/api/track": track}.get(url.path)
             if handler is None:
                 return self.reply_json(404, dict(error="unknown request"))
             self.reply_json(200, handler(q))
-        except BadRequest as e:
+        except (BadRequest, most.NotFound) as e:
             self.reply_json(400, dict(error=str(e)))
         except (BrokenPipeError, ConnectionResetError):
             pass  # the visitor moved on

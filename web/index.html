@@ -12,8 +12,9 @@
 <header>
   <a class="brand" href="./" data-page="home">Wanderer</a>
   <nav aria-label="Main">
-    <a href="#search" data-page="search">Search the sky</a>
-    <a href="#follow" data-page="follow">Follow an object</a>
+    <a href="#search" data-page="search">Search<span class="rest">&nbsp;the sky</span></a>
+    <a href="#track" data-page="track">Track<span class="rest">&nbsp;what moves</span></a>
+    <a href="#follow" data-page="follow">Follow<span class="rest">&nbsp;an object</span></a>
     <a href="#how" data-page="how">How it works</a>
   </nav>
   <button id="theme" class="plain" type="button">Light mode</button>
@@ -64,6 +65,7 @@
         <span class="compass" aria-hidden="true">North up, east left</span>
       </div>
       <p id="s-caption" class="caption"></p>
+      <p id="s-bright" class="hint"></p>
       <div class="film">
         <button id="s-prev" type="button" aria-label="Previous image">Back</button>
         <button id="s-play" type="button">Play</button>
@@ -98,6 +100,55 @@
       <p class="hint">Light within 12 arcseconds of the centre, in millijansky. A quick look, not calibrated photometry: light outside that circle is not counted, and a moving star can drift out of it.</p>
       <button id="s-all" type="button">Add the other wavelength bands</button>
     </div>
+  </div>
+</section>
+
+<section id="track" hidden aria-labelledby="track-title" data-state="empty">
+  <div class="intro">
+    <h1 id="track-title">Track what moves</h1>
+    <p>Every object in these NASA images has its own ID, and keeps it from image to image. M is something moving, S is a star or galaxy that stays put.</p>
+  </div>
+  <div class="targets"><span>Ready to open</span><ul id="t-saved" class="examples"></ul></div>
+  <form id="t-form" novalidate>
+    <label for="t-query">Or find another asteroid, by name or by position</label>
+    <input id="t-query" autocomplete="off" spellcheck="false" placeholder="Pallas">
+    <button type="submit">Find visits</button>
+  </form>
+  <div id="t-visits" role="status"></div>
+  <p id="t-status" class="status" role="status"></p>
+  <div class="bench">
+    <div class="viewer">
+      <div class="sky-frame">
+        <canvas id="t-sky" role="img" aria-label="SPHEREx image with the ID of each object. The same IDs are listed beside it."></canvas>
+        <svg id="t-overlay" aria-hidden="true"></svg>
+      </div>
+      <p id="t-caption" class="caption"></p>
+      <div class="film">
+        <button id="t-prev" type="button" aria-label="Previous image">Back</button>
+        <button id="t-play" type="button">Play</button>
+        <button id="t-next" type="button" aria-label="Next image">Next</button>
+        <input id="t-when" type="range" min="0" max="0" value="0" aria-label="Image in the series">
+      </div>
+    </div>
+    <div class="side">
+      <h2>Moving</h2>
+      <div id="t-movers"></div>
+      <fieldset class="modes"><legend>Show</legend>
+        <label><input type="radio" name="tview" value="image" checked><span>Image</span></label>
+        <label><input type="radio" name="tview" value="difference"><span>Difference</span></label>
+      </fieldset>
+      <div class="options"><label>Star IDs <select id="t-stars"><option value="some">The 25 brightest</option><option value="all">All</option><option value="none">None</option></select></label></div>
+      <details><summary>All fixed stars and galaxies</summary>
+        <div class="scroll tall"><table id="t-fixed"><thead><tr><th scope="col">ID</th><th scope="col">Seen in</th><th scope="col">RA, Dec</th></tr></thead><tbody></tbody></table></div>
+      </details>
+      <p id="t-left" class="hint"></p>
+      <p class="links"><button id="t-csv" class="plain" type="button">Download all IDs and positions (CSV)</button>
+        <a id="t-source" target="_blank" rel="noopener">Original NASA file (large)</a></p>
+    </div>
+  </div>
+  <div class="strip">
+    <h2 id="t-strip-title"></h2>
+    <ol id="t-strip"></ol>
   </div>
 </section>
 
@@ -160,6 +211,11 @@
       <li>We look for points that move in a straight line at a steady speed.</li>
       <li>Only then do we compare with JPL Horizons, NASA’s record of where Solar System objects are.</li>
     </ol>
+    <h2>How objects get their IDs</h2>
+    <p>On the <a href="#track">tracking page</a>, a point gets an M number only if it lines up at a steady speed in at least five images. It keeps that number in every image. Where it can’t be measured, the page says why and does not guess.</p>
+    <p>Stars and galaxies get S numbers, brightest first. We add all the images together to find them, then look for each one at the same place in every image.</p>
+    <p>Names come last. A moving object is named only if both its position and its motion agree with JPL’s list. Anything else is called an unverified candidate.</p>
+    <p>There is a limit. In these images, asteroids fainter than about magnitude 15 usually disappear into the noise. We added up the December pictures along the exact paths of the 11 faint asteroids JPL lists there, and none of them showed.</p>
     <h2>What we found</h2>
     <div class="scroll"><table id="results">
       <thead><tr><th scope="col">Object</th><th scope="col">Found in images</th><th scope="col">Measured motion, arcsec per hour</th><th scope="col">Horizons</th></tr></thead>
