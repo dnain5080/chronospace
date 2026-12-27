@@ -4,8 +4,13 @@ See real Solar System objects move through real NASA SPHEREx infrared images.
 Built around the NASA Space Apps challenge "Planet X and SPHEREx". It uses no
 simulated or placeholder data, and it has not discovered anything new.
 
-- **Search the sky:** type any coordinates and play every SPHEREx image of that patch
-  like a short film. You can add up the images from each visit, subtract one visit from
+- **Measure a spectrum:** type the name of a star, brown dwarf or asteroid and get its brightness
+  in up to 102 steps from 0.75 to 5 µm. The site follows the object as it moves, separates it from
+  close neighbours, flags doubtful points, compares the result with 2MASS and WISE, and saves a CSV
+  that names the NASA image behind every number.
+- **Search the sky:** type a name or a position and play every SPHEREx image of that patch
+  like a short film. "Since 2010" blinks it against WISE's picture from 2010. "Mark something that
+  moved" checks two clicks against star catalogues and JPL's asteroid list, and writes a report to copy. You can add up the images from each visit, subtract one visit from
   another, circle Gaia stars and see a quick spectrum. The address bar holds a link you can share.
 - **Track what moves:** every object in a set of NASA images gets an ID that stays the same
   in every image. M1, M2 are moving, G1, G2 are galaxies, S1, S2 are stars. Click one to see
@@ -29,9 +34,10 @@ You need Python 3.12 and Node 22.
     .venv/bin/python -m server
 
 Open http://127.0.0.1:8787. "Follow an object" and the nine ready patches under "Track what
-moves" and everything under "Explore the universe" work offline. "Search the sky" needs the internet: each image is about 0.1 MB, so a search is usually 5 to 15 MB. Tracking a
+moves" and everything under "Explore the universe" work offline. "Measure a spectrum" needs the internet: about 100 images, 6 MB, for a first result. "Search the sky" does too: each image is about 0.1 MB, so a search is usually 5 to 15 MB. Tracking a
 new asteroid downloads up to about 25 MB; the button says how much. Images are kept
-in `data/raw`, which you can delete at any time to free space.
+in `data/raw`, which you can delete at any time to free space. To use only images already on
+disk, start the server with `WANDERER_NO_DOWNLOADS=1` in front of the command.
 
 The small server is needed because NASA's archive does not let web pages read its files
 directly. It listens only on your own computer, and fetches only images that its own
@@ -45,6 +51,7 @@ a folder that is not synced is safer.
 
     .venv/bin/python -m pytest -q
     cd web && npm test
+    .venv/bin/python -m pipeline.check_brightness   # our brightness against 2MASS and WISE; uses images on disk
 
 ## Rebuild the results from NASA's data
 
@@ -127,7 +134,28 @@ NASA's five test targets, viewed in the search tool (371 images):
 These used band 2 (band 5 for WISE 0855, band 3 for R Draconis). Another band may suit the
 bright ones better; that has not been checked.
 
+### Brightness of ordinary stars
+
+| Patch (RA, Dec) | Band | Measurements | Typical ratio, ours to published |
+|---|---|---|---|
+| 76.96, +30.40 | 2 | 346 | 1.03 |
+| 331.10, -56.80 | 2 | 158 | 1.01 |
+| 269.45, +4.77 | 2 | 305 | 1.00 |
+| 109.90, +23.40 | 5 | 127 | 0.99 |
+| 95.60, +25.05 | 5 | 239 | 0.99 |
+
+82% of single measurements came within 10%. For the brown dwarf pair Epsilon Indi B the ratios are
+J 0.90, H 0.96, K 0.99, W1 1.14 and W2 1.04.
+
 ## Limits
+
+- Spectra: tested on ordinary stars in bands 2 and 5 only, on the same patches used to choose the
+  shape of the blur, so the score is a little flattering. Error bars are never below 6%.
+- Asteroid spectra are barely tested: a few images each of Juno and Themis, never a full spectrum.
+  Juno is too bright for the detector in bands 1 and 3. Images from different dates see an asteroid at
+  different distances and turned differently, so compare one visit at a time.
+- "Mark something that moved" can only say that nothing known fits. That makes an unverified
+  candidate, not a discovery. If a catalogue does not answer, it says so and gives no verdict.
 
 - Asteroids fainter than about magnitude 15 are usually lost in the noise. That figure is an
   estimate from how clearly Hygiea (magnitude 12) shows. Adding the 12 comet-patch images along the
@@ -160,7 +188,9 @@ bright ones better; that has not been checked.
 
 SPHEREx DR1 and QR3 images from the NASA/IPAC Infrared Science Archive (IRSA). Positions
 and orbits from JPL Horizons; known-asteroid lists from the JPL Small-Body Identification
-API; image visits from IRSA's MOST. Stars from ESA's Gaia DR3, read from IRSA.
+API; image visits from IRSA's MOST. Stars from ESA's Gaia DR3, and brightness and 2010 pictures from
+2MASS, WISE, AllWISE and CatWISE2020, all read from IRSA. Names from MAST's name lookup. Filter
+curves from the SVO Filter Profile Service.
 Asteroid facts from the JPL Small-Body Database, planet facts from JPL's planetary parameters table.
 Photos from the NASA Image and Video Library, credited on the page.
 
