@@ -146,10 +146,12 @@ def test_2010_picture_joins_two_tiles(tmp_path, monkeypatch):
 
 
 def test_neighbour_question_works_across_ra_zero(monkeypatch):
-    monkeypatch.setattr(names, "tap", lambda q: [dict(source_id="1", ra="0.001", dec="0.0", pmra="", pmdec="")])
+    asked = []
+    monkeypatch.setattr(names, "gaia_circle", lambda ra, dec, *a: asked.append((ra, dec)) or [["1", 0.001, 0.0, 0.0, 0.0]])
     spectrum._stars.clear()
     assert len(spectrum.neighbours(359.999, 0.0, 61000.0)) == 1
     assert spectrum.neighbours(359.999, 0.0, 61000.0, "Gaia DR3 1") == []
+    assert asked == [(0.0, 0.0)]  # asked once, on the right side of the line
     spectrum._stars.clear()
 
 
@@ -189,3 +191,17 @@ def test_tidy_removes_the_oldest_files_only_when_over_the_limit(tmp_path):
     assert sorted(p.name for p in tmp_path.iterdir()) == ["mid", "new"]
     tidy(0, tmp_path)
     assert [p.name for p in tmp_path.iterdir()] == ["new"]  # may still be in use
+
+
+def test_star_table_is_read_by_column_and_gaps_mean_no_motion(monkeypatch):
+    text = ("\\fixlen = T\n|  source_id|        ra|       dec|    pmra|   pmdec|\n|       char|    double|    double|  double|  double|\n"
+            " 6412620167  331.13993  -56.70494   16.959    8.424 \n 6412620168  331.20000  -56.80000     null     null \n")
+
+    class Reply:
+        def __init__(self, text): self.text = text
+        def raise_for_status(self): pass
+    monkeypatch.setattr(names.requests, "get", lambda *a, **k: Reply(text))
+    assert names.gaia_circle(331, -56.7, 0.2, 17) == [["6412620167", 331.13993, -56.70494, 16.959, 8.424], ["6412620168", 331.2, -56.8, 0.0, 0.0]]
+    monkeypatch.setattr(names.requests, "get", lambda *a, **k: Reply("ERROR: down"))
+    with pytest.raises(RuntimeError):
+        names.gaia_circle(331, -56.7, 0.2, 17)

@@ -25,6 +25,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 import numpy as np
+import requests
 from astropy.time import Time
 
 from pipeline import catalog, gaia, irsa, most, names, spectrum, spot, wavelength, wise
@@ -42,7 +43,7 @@ _searches, _answers, _lock = OrderedDict(), OrderedDict(), threading.Lock()
 HOSTED = bool(os.environ.get("WANDERER_HOSTED"))
 HOUR = 3600
 # Hosted: how long the host may repeat an answer to other visitors, so NASA is asked less often.
-REMEMBER = {"/api/frame": 720 * HOUR, "/api/before": 720 * HOUR, "/api/flux": 720 * HOUR, "/api/stars": 720 * HOUR, "/api/published": 720 * HOUR,
+REMEMBER = {"/api/frame": 720 * HOUR, "/api/before": 720 * HOUR, "/api/flux": 720 * HOUR, "/api/stars": 720 * HOUR, "/api/near": 720 * HOUR, "/api/published": 720 * HOUR,
             "/api/search": 6 * HOUR, "/api/target": 6 * HOUR, "/api/find": 6 * HOUR, "/api/visits": 6 * HOUR, "/api/name": 24 * HOUR, "/api/track": 24 * HOUR}
 
 
@@ -203,6 +204,25 @@ def flux(q):
         return spectrum.flux(image, q.get("itself", [None])[0], centre)
 
 
+def near(q):
+    """Gaia stars in one square of the sky, for spectrum.neighbours."""
+    return dict(stars=spectrum.cell(int(number(q, "i", 0, 1200)), int(number(q, "j", -300, 300))))
+
+
+def shared_cell(i, j):
+    """Ask through the site's own address, where the host keeps the answer for all copies of this server."""
+    try:
+        r = requests.get(f"https://{os.environ['VERCEL_PROJECT_PRODUCTION_URL']}/api/near", params=dict(i=i, j=j), timeout=100)
+        r.raise_for_status()
+        return r.json()["stars"]
+    except (KeyError, ValueError, requests.RequestException):
+        return spectrum.cell(i, j)
+
+
+if HOSTED:
+    spectrum.ask_cell = shared_cell
+
+
 def before(q):
     """The same patch in 2010, by WISE: float32 on a north-up grid, first row = north."""
     ra, dec, size = place(q)
@@ -271,7 +291,7 @@ class Handler(SimpleHTTPRequestHandler):
             if url.path in ("/api/frame", "/api/before"):
                 meta, body = (frame if url.path == "/api/frame" else before)(q)
                 return self.reply(200, body, "application/octet-stream", json.dumps(meta))
-            handler = {"/api/search": search, "/api/stars": stars, "/api/find": find, "/api/visits": visits, "/api/track": track, "/api/name": name, "/api/target": target, "/api/flux": flux, "/api/published": published,
+            handler = {"/api/search": search, "/api/stars": stars, "/api/find": find, "/api/visits": visits, "/api/track": track, "/api/name": name, "/api/target": target, "/api/flux": flux, "/api/published": published, "/api/near": near,
                        "/api/check": check}.get(url.path)
             if handler is None:
                 return self.reply_json(404, dict(error="unknown request"))

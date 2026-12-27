@@ -24,6 +24,8 @@ simulated or placeholder data, and it has not discovered anything new.
   the NASA image taken at that moment. Blink, slide, subtract, or try to spot it yourself.
 - **How it works:** method, results and limits in plain words.
 
+**Try it: https://chronospace-nine.vercel.app**
+
 ## Run it
 
 You need Python 3.12 and Node 22.

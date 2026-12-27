@@ -107,6 +107,15 @@ def published(star, ra, dec):
     return [dict(band=b, survey=s, um=ZERO[b][0], mjy=float(f"{ZERO[b][1] * 1e3 * 10 ** (-0.4 * m):.4g}")) for b, s, m in out]
 
 
+def cell(i, j):
+    """Gaia stars in one square of the sky, numbered i along right ascension and j along declination."""
+    wide = CELL / max(0.05, np.cos(np.radians(j * CELL)))
+    return names.gaia_circle(i * wide % 360, j * CELL, CELL * 0.75, FAINTEST)
+
+
+ask_cell = cell  # a web host replaces this with one that shares the answers
+
+
 def neighbours(ra, dec, mjd, itself=None):
     """Known stars within an arcminute on this date, leaving out the target itself."""
     d0 = round(dec / CELL) * CELL
@@ -114,13 +123,12 @@ def neighbours(ra, dec, mjd, itself=None):
     key = (round(ra / wide), round(dec / CELL))
     with _lock:
         if key not in _stars:
-            _stars[key] = names.tap("SELECT source_id,ra,dec,pmra,pmdec FROM gaia_dr3_source WHERE "
-                                    f"{names.cone(key[0] * wide % 360, d0, CELL * 0.75)} AND phot_rp_mean_mag<{FAINTEST}")
+            _stars[key] = ask_cell(*key)
     out = []
-    for r in _stars[key]:
-        if itself == f"Gaia DR3 {r['source_id']}":
+    for source, *numbers in _stars[key]:
+        if itself == f"Gaia DR3 {source}":
             continue
-        s = dict(ra=float(r["ra"]), dec=float(r["dec"]), pmra=float(r["pmra"] or 0), pmdec=float(r["pmdec"] or 0), epoch=57388.5)
+        s = dict(zip(("ra", "dec", "pmra", "pmdec"), numbers), epoch=57388.5)
         if abs(s["dec"] - dec) < 0.02:
             at = names.moved(s, mjd)
             if names.apart(at, (ra, dec)) < 60:

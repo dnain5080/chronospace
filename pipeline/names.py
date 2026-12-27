@@ -31,6 +31,25 @@ def tap(query):
     return list(csv.DictReader(io.StringIO(r.text)))
 
 
+def gaia_circle(ra, dec, degrees, faintest):
+    """Gaia stars in a circle: [source_id, ra, dec, pmra, pmdec]. IRSA's older search service
+    (irsa.ipac.caltech.edu/applications/Gator/GatorAid/irsa/catsearch.html) answers this faster than TAP."""
+    r = requests.get("https://irsa.ipac.caltech.edu/cgi-bin/Gator/nph-query", timeout=90, params=dict(
+        catalog="gaia_dr3_source", spatial="cone", objstr=f"{ra:.6f} {dec:+.6f}", radius=degrees * 3600, radunits="arcsec", outfmt=1,
+        selcols="source_id,ra,dec,pmra,pmdec", constraints=f"phot_rp_mean_mag<{faintest}"))
+    r.raise_for_status()
+    lines = [line for line in r.text.splitlines() if line.startswith("|")]
+    if not lines or "source_id" not in lines[0]:
+        raise RuntimeError("IRSA's star catalogue did not return a table")
+    names_, ends = [c.strip() for c in lines[0].strip("|").split("|")], [i for i, c in enumerate(lines[0]) if c == "|"]
+    out = []
+    for line in r.text.splitlines():
+        if line and line[0] not in "\\|":
+            v = {n: line[a:b + 1].strip() for n, a, b in zip(names_, ends, ends[1:])}
+            out.append([v["source_id"]] + [float(v[k]) if v[k] not in ("", "null") else 0.0 for k in ("ra", "dec", "pmra", "pmdec")])
+    return out
+
+
 def cone(ra, dec, degrees):
     return f"CONTAINS(POINT('ICRS',ra,dec),CIRCLE('ICRS',{ra:.6f},{dec:.6f},{degrees}))=1"
 
