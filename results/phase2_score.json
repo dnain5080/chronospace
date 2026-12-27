@@ -1,0 +1,133 @@
+{
+ "comet": {
+  "images": 12,
+  "comet_per_image": [
+   {
+    "image": 0,
+    "found": false,
+    "gap_arcsec": null,
+    "snr": null,
+    "ra": 167.27836135,
+    "dec": 5.121520048
+   },
+   {
+    "image": 1,
+    "found": true,
+    "gap_arcsec": 2.04,
+    "snr": 24.5,
+    "ra": 167.276745376,
+    "dec": 5.121898076
+   },
+   {
+    "image": 2,
+    "found": true,
+    "gap_arcsec": 0.27,
+    "snr": 22.6,
+    "ra": 167.275129514,
+    "dec": 5.122285441
+   },
+   {
+    "image": 3,
+    "found": true,
+    "gap_arcsec": 0.68,
+    "snr": 25.5,
+    "ra": 167.273513697,
+    "dec": 5.122685591
+   },
+   {
+    "image": 4,
+    "found": true,
+    "gap_arcsec": 1.42,
+    "snr": 22.5,
+    "ra": 167.205892975,
+    "dec": 5.147074402
+   },
+   {
+    "image": 5,
+    "found": true,
+    "gap_arcsec": 0.54,
+    "snr": 25.3,
+    "ra": 167.204274249,
+    "dec": 5.14744571
+   },
+   {
+    "image": 6,
+    "found": true,
+    "gap_arcsec": 1.23,
+    "snr": 23.4,
+    "ra": 167.202657184,
+    "dec": 5.14782028
+   },
+   {
+    "image": 7,
+    "found": true,
+    "gap_arcsec": 1.37,
+    "snr": 55.4,
+    "ra": 167.201040098,
+    "dec": 5.148202194
+   },
+   {
+    "image": 8,
+    "found": true,
+    "gap_arcsec": 0.13,
+    "snr": 280.2,
+    "ra": 167.130085374,
+    "dec": 5.173395441
+   },
+   {
+    "image": 9,
+    "found": true,
+    "gap_arcsec": 0.69,
+    "snr": 212.9,
+    "ra": 167.1284659,
+    "dec": 5.17376811
+   },
+   {
+    "image": 10,
+    "found": true,
+    "gap_arcsec": 0.41,
+    "snr": 47.8,
+    "ra": 167.126847883,
+    "dec": 5.174145802
+   },
+   {
+    "image": 11,
+    "found": true,
+    "gap_arcsec": 0.57,
+    "snr": 30.9,
+    "ra": 167.125229628,
+    "dec": 5.174532549
+   }
+  ],
+  "not_the_comet": 11,
+  "not_the_comet_snr": [
+   10.4,
+   8.1,
+   6.7,
+   6.2,
+   6.0,
+   5.9,
+   5.7,
+   5.4,
+   5.1,
+   5.1,
+   5.0
+  ],
+  "known_bodies_brighter_than_V21": 11
+ },
+ "control": {
+  "images": 12,
+  "comet_per_image": [],
+  "not_the_comet": 7,
+  "not_the_comet_snr": [
+   8.1,
+   6.5,
+   6.0,
+   5.8,
+   5.6,
+   5.6,
+   5.2
+  ],
+  "known_bodies_brighter_than_V21": 0
+ }
+}

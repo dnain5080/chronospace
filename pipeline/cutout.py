@@ -63,6 +63,7 @@ class Cutout:
             self.flags = h["FLAGS"].data.astype(int)
             self.flag_header = h["FLAGS"].header.copy()
             self.mask = bad_pixel_mask(self.flags, self.flag_header)
+            self.variance = h["VARIANCE"].data.astype(float)
             raw = h["IMAGE"].data.astype(float) - h["ZODI"].data
             raw[self.mask] = np.nan
             self.image = subtract_plane(raw)
