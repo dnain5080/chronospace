@@ -9,7 +9,6 @@ from pathlib import Path
 
 import numpy as np
 import requests
-from astropy.io import fits
 from astropy.table import Table
 
 from pipeline import irsa, wavelength
@@ -32,12 +31,6 @@ def main():
     mjd = (np.array(t["t_min"], float) + np.array(t["t_max"], float)) / 2
     ids = [str(x) for x in t["obs_id"]]
     eph = ephemeris("C/2025 N1", mjd)
-    sample = next(irsa.CUTOUTS.glob(f"*D{DET}_spx*"), None)  # any one file holds the lookup table
-    if sample is None:
-        ra0, dec0 = float(eph["ra"][0]), float(eph["dec"][0])
-        sample = irsa.download(irsa.search(ra0, dec0, DET)[0]["url"], ra0, dec0, 0.05)
-    with fits.open(sample) as h:
-        table = wavelength.lookup(h)
     groups = {}
     for i, name in enumerate(ids):
         groups.setdefault(name.rsplit("_", 1)[0], []).append(i)
@@ -52,12 +45,12 @@ def main():
             own = [r for r in found[g] if r["obs_id"] == ids[i]]
             if not own:
                 print("not in DR1/QR3 at this position:", ids[i]); continue
-            w = wavelength.estimate(table, own[0]["region"], ra, dec)
+            w = wavelength.estimate(DET, own[0]["region"], ra, dec)
             if w is None:
                 continue
             refs = []
             for r in found[g]:
-                wr = wavelength.estimate(table, r["region"], ra, dec)
+                wr = wavelength.estimate(DET, r["region"], ra, dec)
                 if wr and abs(r["mjd_mid"] - mjd[i]) > MIN_GAP_DAYS:
                     refs.append(dict(r, est_um=round(wr, 4), dwave=round(abs(wr - w), 4)))
             refs.sort(key=lambda r: r["dwave"])

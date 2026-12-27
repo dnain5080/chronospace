@@ -128,8 +128,6 @@ if __name__ == "__main__":
     for name in sys.argv[1:] or FIELDS:
         dets = run(name)
         json.dump(dets, open(f"results/detections_{name}.json", "w"), indent=1)
-        n = [sum(d["image"] == k for d in dets) for k in range(12)]
-        print(name, len(dets), "detections; per image", n)
-        for k in range(12):
-            top = sorted((d for d in dets if d["image"] == k), key=lambda d: -d["snr"])[:4]
-            print("  ", k, [(round(d["snr"], 1), round(d["east"]), round(d["north"])) for d in top])
+        images = len(choose(name))
+        print(name, len(dets), "detections in", images, "images; per image",
+              [sum(d["image"] == k for d in dets) for k in range(images)])

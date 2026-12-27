@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 
 from pipeline.phase2_check import score
-from pipeline.phase2_tracks import load
+from pipeline.tracks import load
 from pipeline.track import fit_track
 
 

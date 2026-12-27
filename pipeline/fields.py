@@ -1,4 +1,4 @@
-"""The two sky patches used in Phase 2, and which images to compare in each.
+"""The sky patches used in Phases 2 and 3, and which images to compare in each.
 
 "comet"   A patch we know the comet crossed. Its centre is NOT the comet's
           position, and the detector is never told where the comet is.
@@ -9,16 +9,25 @@
 import json
 from pathlib import Path
 
-from astropy.io import fits
-
 from pipeline import irsa, wavelength
 
 FIELDS = {
-    "comet": dict(ra=167.25, dec=5.10, start=61023.18, end=61023.33),
-    "control": dict(ra=4.03, dec=52.13, start=61238.26, end=61238.42),
+    "comet": dict(target="C/2025 N1", label="3I/ATLAS", ra=167.25, dec=5.10, start=61023.18, end=61023.33, size=0.5),
+    # Short August visits of the comet: too few images for a track, so detection only.
+    "comet-aug01": dict(target="C/2025 N1", label="3I/ATLAS", ra=252.45, dec=-17.45, start=60888.67, end=60888.68, size=0.25),
+    "comet-aug08": dict(target="C/2025 N1", label="3I/ATLAS", ra=247.70, dec=-16.90, start=60895.53, end=60895.54, size=0.25),
+    "comet-aug13": dict(target="C/2025 N1", label="3I/ATLAS", ra=244.55, dec=-16.50, start=60900.15, end=60900.16, size=0.25),
+    "control": dict(target=None, label=None, ra=4.03, dec=52.13, start=61238.26, end=61238.42, size=0.5),
+    # Asteroids: visits with 6 or more detector-5 images within a day, from IRSA's MOST
+    # search. Patch centres are rounded to 0.05 degrees, so they are not the
+    # asteroid's position.
+    "ceres": dict(target="1;", label="Ceres", ra=109.90, dec=23.40, start=61323.98, end=61324.21, size=0.25),
+    "vesta": dict(target="4;", label="Vesta", ra=23.00, dec=1.45, start=61236.35, end=61236.58, size=0.25),
+    "juno": dict(target="3;", label="Juno", ra=305.85, dec=-6.60, start=61157.54, end=61157.77, size=0.25),
+    "hygiea": dict(target="10;", label="Hygiea", ra=95.60, dec=25.05, start=60948.34, end=60948.50, size=0.25),
+    "psyche": dict(target="16;", label="Psyche", ra=75.60, dec=19.50, start=60924.77, end=60925.20, size=0.25),
 }
 DETECTOR = 5
-SIZE = 0.5            # degrees
 MIN_GAP_DAYS = 2      # reference must be at least this far away in time
 
 
@@ -29,12 +38,9 @@ def choose(name):
     if path.exists():
         return json.loads(path.read_text())
     f = FIELDS[name]
-    sample = next(irsa.CUTOUTS.glob(f"*D{DETECTOR}_spx*"))
-    with fits.open(sample) as h:
-        table = wavelength.lookup(h)
     images = irsa.search(f["ra"], f["dec"], DETECTOR)
     for r in images:
-        r["um"] = wavelength.estimate(table, r["region"], f["ra"], f["dec"])
+        r["um"] = wavelength.estimate(DETECTOR, r["region"], f["ra"], f["dec"])
     images = [r for r in images if r["um"]]
     pairs = []
     for s in images:
@@ -50,7 +56,7 @@ def paths(name):
     f, pairs = FIELDS[name], choose(name)
     urls = [p[k]["url"] for p in pairs for k in ("science", "reference")]
     unique = list(dict.fromkeys(urls))
-    got = dict(zip(unique, irsa.download_many([(u, f["ra"], f["dec"], SIZE) for u in unique], workers=6)))
+    got = dict(zip(unique, irsa.download_many([(u, f["ra"], f["dec"], f["size"]) for u in unique], workers=6)))
     return [(got[p["science"]["url"]], got[p["reference"]["url"]]) for p in pairs]
 
 

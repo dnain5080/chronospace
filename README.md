@@ -20,7 +20,7 @@ Results: `results/phase1_checks.json` and `results/phase1_*.png`.
     .venv/bin/python -m pipeline.detect            # finds sources without knowing any predicted position
     .venv/bin/python -m pipeline.phase2_check      # misses, false alarms, known asteroids
     .venv/bin/python -m pytest tests/test_link.py  # fails until pipeline/link.py is written
-    .venv/bin/python -m pipeline.phase2_tracks     # needs pipeline/link.py
+    .venv/bin/python -m pipeline.tracks     # needs pipeline/link.py
 
 `pipeline/link.py` is an exercise: the guide is at the top of the file.
 Known miss: comet image 0, where a cosmic-ray hit in the reference image covers the comet.

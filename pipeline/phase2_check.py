@@ -62,7 +62,7 @@ def score(name):
 
 if __name__ == "__main__":
     summary = {}
-    for name in FIELDS:
+    for name in ("comet", "control"):
         rows, others = score(name)
         mids = [p["science"]["mjd_mid"] for p in choose(name)]
         fields, bodies = known_bodies(name, mids[5])

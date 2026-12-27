@@ -50,7 +50,7 @@ def subtract_plane(image):
 class Cutout:
     def __init__(self, path):
         with fits.open(path) as h:
-            header = h["IMAGE"].header
+            header = h["IMAGE"].header.copy()
             self.header = header
             if header["TIMESYS"] != "UTC":
                 raise ValueError(f"expected UTC times, got {header['TIMESYS']}")
@@ -78,8 +78,7 @@ class Cutout:
         return float(ra), float(dec)
 
     def wavelength_at(self, ra, dec):
-        with fits.open(self.path) as h:
-            return wavelength.from_file(h, *self.pixel(ra, dec))[0]
+        return wavelength.at_cutout_pixel(self.header, *self.pixel(ra, dec))[0]
 
 
 def north_up(ra, dec, npix=125):

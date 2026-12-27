@@ -4,7 +4,7 @@ import json
 import numpy as np
 
 from pipeline import link
-from pipeline.phase2_tracks import load
+from pipeline.tracks import load
 from pipeline.track import fit_track
 
 

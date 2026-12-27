@@ -1,0 +1,220 @@
+{
+ "comet": [
+  {
+   "images": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11
+   ],
+   "indices": [
+    1,
+    3,
+    4,
+    7,
+    8,
+    9,
+    10,
+    13,
+    15,
+    16,
+    21
+   ],
+   "speed": 174.78704883228133,
+   "speed_err": 0.22122406486534435,
+   "direction": 289.34668352157973,
+   "direction_err": 0.07251798876514708,
+   "scatter": 0.9328752013568623,
+   "n": 11,
+   "match": "3I/ATLAS",
+   "median_gap_to_target_arcsec": 0.6814126879659641,
+   "horizons_speed": 175.03644166160333,
+   "horizons_direction": 289.370883747983,
+   "speed_sigma": -1.1273313754261167,
+   "direction_sigma": -0.3337134249768801
+  }
+ ],
+ "comet-aug01": [],
+ "comet-aug08": [],
+ "comet-aug13": [],
+ "control": [],
+ "ceres": [
+  {
+   "images": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "indices": [
+    0,
+    3,
+    4,
+    5,
+    7,
+    9,
+    10
+   ],
+   "speed": 35.450050459050956,
+   "speed_err": 0.07554378946731916,
+   "direction": 85.14410552275041,
+   "direction_err": 0.12209687289167556,
+   "scatter": 0.4816898230386743,
+   "n": 7,
+   "match": "Ceres",
+   "median_gap_to_target_arcsec": 0.3421553125940168,
+   "horizons_speed": 35.462484566165514,
+   "horizons_direction": 85.13264598829556,
+   "speed_sigma": -0.16459469669491547,
+   "direction_sigma": 0.09385608479105183
+  }
+ ],
+ "vesta": [
+  {
+   "images": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+   ],
+   "indices": [
+    0,
+    1,
+    2,
+    4,
+    6,
+    7
+   ],
+   "speed": 38.013171486887565,
+   "speed_err": 0.21054429172717978,
+   "direction": 81.26330509496688,
+   "direction_err": 0.3173452475729299,
+   "scatter": 0.40784903293503644,
+   "n": 6,
+   "match": "Vesta",
+   "median_gap_to_target_arcsec": 0.502864131781969,
+   "horizons_speed": 37.99996220793869,
+   "horizons_direction": 81.36220574787278,
+   "speed_sigma": 0.06273871801755809,
+   "direction_sigma": -0.31165002048177287
+  }
+ ],
+ "juno": [
+  {
+   "images": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+   ],
+   "indices": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+   ],
+   "speed": 28.712109256237234,
+   "speed_err": 0.06589068066090419,
+   "direction": 63.184872278695245,
+   "direction_err": 0.13148660996732486,
+   "scatter": 0.33588899455786586,
+   "n": 7,
+   "match": "Juno",
+   "median_gap_to_target_arcsec": 0.13546930527588696,
+   "horizons_speed": 28.724491980882252,
+   "horizons_direction": 63.134520823767446,
+   "speed_sigma": -0.1879283158227494,
+   "direction_sigma": 0.382939790905797
+  }
+ ],
+ "hygiea": [
+  {
+   "images": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+   ],
+   "indices": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    8,
+    10,
+    11
+   ],
+   "speed": 19.78953264171468,
+   "speed_err": 0.11319615072106186,
+   "direction": 91.40587303362668,
+   "direction_err": 0.3277319283312615,
+   "scatter": 0.41527072826916017,
+   "n": 10,
+   "match": "Hygiea",
+   "median_gap_to_target_arcsec": 0.18928999996264334,
+   "horizons_speed": 19.826535007113154,
+   "horizons_direction": 91.36919683152524,
+   "speed_sigma": -0.32688713496677574,
+   "direction_sigma": 0.11190915175149249
+  }
+ ],
+ "psyche": [
+  {
+   "images": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "indices": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6
+   ],
+   "speed": 37.438991953253385,
+   "speed_err": 0.07864536206859317,
+   "direction": 88.57336435270464,
+   "direction_err": 0.12035706865278124,
+   "scatter": 0.6997411708651757,
+   "n": 6,
+   "match": "Psyche",
+   "median_gap_to_target_arcsec": 0.21394960769305033,
+   "horizons_speed": 37.439362627258454,
+   "horizons_direction": 88.56623500927965,
+   "speed_sigma": -0.004713234135098187,
+   "direction_sigma": 0.05923493738086847
+  }
+ ]
+}

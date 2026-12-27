@@ -1,0 +1,64 @@
+{
+ "objects": [
+  {
+   "id": "3i-atlas",
+   "name": "3I/ATLAS",
+   "kind": "Interstellar comet",
+   "file": "3i-atlas.json",
+   "observations": 23,
+   "found": 16
+  },
+  {
+   "id": "ceres",
+   "name": "Ceres",
+   "kind": "Dwarf planet in the asteroid belt",
+   "file": "ceres.json",
+   "observations": 8,
+   "found": 7
+  },
+  {
+   "id": "vesta",
+   "name": "Vesta",
+   "kind": "Asteroid",
+   "file": "vesta.json",
+   "observations": 7,
+   "found": 6
+  },
+  {
+   "id": "juno",
+   "name": "Juno",
+   "kind": "Asteroid",
+   "file": "juno.json",
+   "observations": 7,
+   "found": 7
+  },
+  {
+   "id": "hygiea",
+   "name": "Hygiea",
+   "kind": "Asteroid",
+   "file": "hygiea.json",
+   "observations": 10,
+   "found": 10
+  },
+  {
+   "id": "psyche",
+   "name": "Psyche",
+   "kind": "Asteroid",
+   "file": "psyche.json",
+   "observations": 6,
+   "found": 6
+  }
+ ],
+ "control": {
+  "images": 12,
+  "detections": 7,
+  "tracks": 0
+ },
+ "comet_patch": {
+  "images": 12,
+  "found": 11,
+  "other_detections": 11,
+  "known_asteroids_not_found": 11
+ },
+ "pixel_arcsec": 6.15
+}
