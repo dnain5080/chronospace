@@ -39,7 +39,7 @@ a folder that is not synced is safer.
 
 ## Rebuild the results from NASA's data
 
-About 50 MB of downloads in total. Steps already done are skipped.
+About 140 MB of downloads in total. Steps already done are skipped.
 
     .venv/bin/python -m pipeline.phase1_select && .venv/bin/python -m pipeline.phase1_download
     .venv/bin/python -m pipeline.phase1_report    # is the comet really there?
